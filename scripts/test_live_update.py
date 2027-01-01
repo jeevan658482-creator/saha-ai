@@ -84,6 +84,14 @@ tap(approve)
 end=time.monotonic()+120
 while time.monotonic()<end and version()!=10:time.sleep(2)
 assert version()==10,"new version installed through app"
+print("Installed version 10 through Saha update dialog.",flush=True)
+# Dismiss the installer success dialog before reopening the updated application.
+try:
+    done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
+    tap(done)
+except RuntimeError:
+    # Some Android builds dismiss completion automatically; only continue if no installer dialog remains.
+    if any("packageinstaller" in n.get("package","") for n in nodes()):raise
 adb("shell","am","force-stop","org.saha.ai");launch()
 wait_for(matches("Saha AI","org.saha.ai"))
 note("read notes")
