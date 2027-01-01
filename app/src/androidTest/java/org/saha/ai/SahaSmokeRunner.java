@@ -227,6 +227,7 @@ public class SahaSmokeRunner extends Instrumentation {
                 android.widget.CheckBox consent=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent AI turns in this request"));
                 check(consent!=null&&!consent.isChecked(),"history consent unchecked by default");
                 check(hasText(a,"AI provider not connected"),"connection status is honest by default");
+                check(hasText(a,"Local AI:"),"local runtime availability shown on dashboard");
                 check(hasText(a,"Start floating assistant"),"overlay start present");
                 check(hasText(a,"Workspace"),"workspace overview present");
                 View settingsOption=find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().contains("Local AI engine options"));

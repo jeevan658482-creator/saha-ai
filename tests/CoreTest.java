@@ -184,8 +184,14 @@ class CoreTest {
             java.io.File litert=new java.io.File(dir,"chosen-model.litertlm");
             check(Arrays.equals(java.nio.file.Files.readAllBytes(litert.toPath()),lite),"LiteRT bytes retained");
             try{org.saha.ai.core.LocalModelImport.copyLiteRt(new java.io.ByteArrayInputStream(valid),dir,32);throw new AssertionError("wrong model format accepted");}catch(java.io.IOException expected){check(true,"reject mismatched model format");}
+            java.io.File gguf=new java.io.File(dir,"chosen-model.gguf");
+            check(!org.saha.ai.core.LocalModelImport.remove(dir,false,gguf.length()+1,gguf.lastModified()),"stale model removal denied");
+            check(gguf.isFile(),"stale removal retains file");
+            check(org.saha.ai.core.LocalModelImport.remove(dir,false,gguf.length(),gguf.lastModified()),"explicit removal deletes private selected copy");
+            check(!gguf.exists()&&new java.io.File(dir,"chosen-model.litertlm").isFile(),"other imported model preserved");
+
             check(Arrays.equals(java.nio.file.Files.readAllBytes(litert.toPath()),lite),"bad format retains LiteRT model");
-            java.nio.file.Files.delete(litert.toPath());java.nio.file.Files.delete(saved.toPath());java.nio.file.Files.delete(dir.toPath());
+            java.nio.file.Files.delete(litert.toPath());java.nio.file.Files.deleteIfExists(saved.toPath());java.nio.file.Files.delete(dir.toPath());
         }catch(java.io.IOException ex){throw new AssertionError(ex);}
         check(e3.handle("create Zoom meeting").contains("no meeting has been created"),"Zoom handoff honest");
         check(drafts.get(drafts.size()-1).equals("ZOOM_OPEN"),"Zoom opens only");
