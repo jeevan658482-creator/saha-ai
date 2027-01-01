@@ -67,11 +67,11 @@ def note(command,prefer_up=False):
     adb("shell","input","text",command.replace(" ","%s"))
     if "mInputShown=true" in adb("shell","dumpsys","input_method"):
         adb("shell","input","keyevent","KEYCODE_BACK")
-    tap(scroll_find("Run typed command"))
+    tap(scroll_until(matches("Run typed command","org.saha.ai")))
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==13,"old version installed"
+assert version()==14,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -83,7 +83,7 @@ note("note saha-live-upgrade-marker")
 scroll_until(lambda n:"I noted: saha-live-upgrade-marker" in n.get("text",""))
 adb("shell","svc","wifi","enable");adb("shell","svc","data","enable")
 time.sleep(6)
-tap(scroll_find("Check for updates"))
+tap(scroll_until(matches("Check for updates","org.saha.ai")))
 wait_for(matches("Saha AI update available","org.saha.ai"),90)
 print("Official release dialog detected.",flush=True)
 tap(wait_for(lambda n:matches("Update","org.saha.ai")(n) and n.get("clickable")=="true"))
@@ -93,9 +93,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=14:time.sleep(2)
-assert version()==14,"new version installed through app"
-print("Installed version 14 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=15:time.sleep(2)
+assert version()==15,"new version installed through app"
+print("Installed version 15 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -123,10 +123,16 @@ for attempt in range(4):
 for label in ("Recent chats","New chat","Memories","Plugins","Connections"):
     wait_for(matches(label,"org.saha.ai"))
 wait_for(lambda n:n.get("text","").startswith("Workspace") and n.get("package")=="org.saha.ai")
-print("Redesigned workspace summary and navigation confirmed.",flush=True)
+wait_for(lambda n:"Local AI:" in n.get("text","") and n.get("package")=="org.saha.ai")
+print("Workspace summary and local AI availability confirmed.",flush=True)
 tap(wait_for(matches("Memories","org.saha.ai")))
 wait_for(lambda n:"saha-live-upgrade-marker" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Retained note verified in Memories screen.",flush=True)
+tap(wait_for(matches("Manage items","org.saha.ai")))
+wait_for(matches("Manage private memory","org.saha.ai"))
+tap(wait_for(matches("Notes","org.saha.ai")))
+wait_for(lambda n:"saha-live-upgrade-marker" in n.get("text","") and n.get("package")=="org.saha.ai")
+print("Individual memory management displays retained note.",flush=True)
 tap(wait_for(matches("Close","org.saha.ai")))
 scroll_until(matches("Ask local","org.saha.ai"))
 print("Local chat control visible after in-app update.",flush=True)
@@ -134,4 +140,4 @@ scroll_until(matches("Installed apps","org.saha.ai"),prefer_up=True)
 print("Installed apps control visible after in-app update.",flush=True)
 scroll_until(matches("Settings & permissions","org.saha.ai"))
 print("Settings toggle visible after in-app update.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 13 -> 14; verified installer, local chat control and retained note")
+print("SAHA_LIVE_UPDATE_PASS version 14 -> 15; verified installer, local chat control and retained note")
