@@ -59,12 +59,19 @@ def scroll_until(predicate,prefer_up=False):
             if match is not None:return match
             start,end=(.25,.82) if up else (.82,.25)
             adb("shell","input","swipe",str(int(w*.92)),str(int(h*start)),str(int(w*.92)),str(int(h*end)),"400")
+    print("Last dashboard UI:",[(n.get("text"),n.get("class"),n.get("package")) for n in nodes() if n.get("text")][:70],flush=True)
     raise RuntimeError("Expected dashboard element not found after scrolling")
 
 def note(command,prefer_up=False):
     field=scroll_until(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai",prefer_up)
     tap(field);adb("shell","input","keyevent","KEYCODE_MOVE_END")
+    # Invalid commands can intentionally leave the prior input in the composer.
+    # Replace, rather than append, so each test exercises exactly its own command.
+    existing=field.get("text","")
+    if existing:
+        adb("shell","input","keyevent",*["KEYCODE_DEL"]*min(2100,len(existing)+1))
     adb("shell","input","text",command.replace(" ","%s"))
+    wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai" and n.get("text")==command)
     if "mInputShown=true" in adb("shell","dumpsys","input_method"):
         adb("shell","input","keyevent","KEYCODE_BACK")
     tap(scroll_until(matches("Run typed command","org.saha.ai")))
