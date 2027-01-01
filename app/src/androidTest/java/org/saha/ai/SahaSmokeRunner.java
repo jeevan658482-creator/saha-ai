@@ -65,6 +65,8 @@ public class SahaSmokeRunner extends Instrumentation {
             Thread.sleep(300);
         check(hasNotification(nm,label),"valid alarm actually delivered notification on awake emulator");
         check(!Instant.now().isBefore(due),"notification observed at or after target");
+        check(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n->label.contentEquals(String.valueOf(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT)))),"expandable notification preserves full reminder text");
+
         // Receiver removes the record just after posting; wait for that atomic write.
         long cleanup=android.os.SystemClock.elapsedRealtime()+5000;
         while(android.os.SystemClock.elapsedRealtime()<cleanup&&store.all().stream().anyMatch(r->r.message.equals(label)))
@@ -88,6 +90,18 @@ public class SahaSmokeRunner extends Instrumentation {
         check(store.get(firstRecord.id)==null&&store.get(secondRecord.id)!=null,"other same-time reminder preserved");
         check(!ReminderReceiver.cancelSelected(target,firstRecord),"already removed record not cancelled again");
         check(ReminderReceiver.cancelSelected(target,secondRecord),"cleanup second synthetic reminder");
+        LocalStore memory=new LocalStore(target);
+        String shoppingItem="synthetic carrot 1 kg "+UUID.randomUUID();
+        check(memory.save("shopping",shoppingItem),"save synthetic shopping quantity");
+        java.time.ZonedDateTime snapshotDue=java.time.ZonedDateTime.now().plusMinutes(5).withSecond(0).withNano(0);
+        String date=snapshotDue.toLocalDate().toString(),time=snapshotDue.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+        var engine=new org.saha.ai.core.CommandEngine(memory,ReminderReceiver.actions(target),java.time.Clock.systemDefaultZone());
+        check(engine.handle("remind me "+date+" at "+time+" to read shopping list").contains("snapshot"),"shopping list snapshot reminder scheduled");
+        var snapshotRecord=store.all().stream().filter(r->r.message.contains(shoppingItem)).findFirst().orElseThrow();
+        check(snapshotRecord.message.startsWith("Shopping list (saved at scheduling time):")&&snapshotRecord.message.contains("1 kg"),"persistent reminder carries exact shopping quantity");
+        check(ReminderReceiver.cancelSelected(target,snapshotRecord),"cleanup snapshot alarm");
+        var rows=memory.read("shopping");check(memory.changeEntry("shopping",rows,rows.indexOf(shoppingItem),null),"cleanup synthetic shopping item");
+
     }
     private boolean overlayWindowPresent() throws Exception{
         try(android.os.ParcelFileDescriptor.AutoCloseInputStream in=
@@ -201,7 +215,18 @@ public class SahaSmokeRunner extends Instrumentation {
                     check(chat.append(id,"Synthetic upgrade question","Synthetic upgrade answer"),"synthetic chat seeded");
                     check(local.save("notes","saha-upgrade-note"),"synthetic note seeded");
                     check(local.save("shopping","saha-upgrade-shopping"),"synthetic shopping seeded");
-                    check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),"synthetic reminder seeded");
+                    // The disposable emulator's shell grants propagate asynchronously.
+                    // Wait for actual platform readiness, then still require a real alarm.
+                    ReminderReceiver.ensureChannel(target);
+                    NotificationManager seedNotifications=target.getSystemService(NotificationManager.class);
+                    AlarmManager seedAlarms=target.getSystemService(AlarmManager.class);
+                    long readinessDeadline=android.os.SystemClock.elapsedRealtime()+10000;
+                    while(android.os.SystemClock.elapsedRealtime()<readinessDeadline &&
+                            (!seedNotifications.areNotificationsEnabled()||!seedAlarms.canScheduleExactAlarms()))Thread.sleep(200);
+                    check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),
+                            "synthetic reminder seeded: notifications="+seedNotifications.areNotificationsEnabled()
+                            +", channel="+seedNotifications.getNotificationChannel(ReminderReceiver.CHANNEL).getImportance()
+                            +", exact="+seedAlarms.canScheduleExactAlarms());
                     java.io.File candidate=new java.io.File(target.getCacheDir(),"saha-test-candidate.apk");
                     int installedVersion=target.getPackageManager().getPackageInfo(target.getPackageName(),0).versionCode;
                     int expectedVersion=installedVersion+1;
