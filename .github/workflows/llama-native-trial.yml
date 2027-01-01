@@ -35,7 +35,7 @@ jobs:
         run: |
           cmake -S native/llama -B "$RUNNER_TEMP/llama" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$SAHA_NDK/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-28 \
+            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build "$RUNNER_TEMP/llama" --target saha_llama_trial -j 2
           test -s "$RUNNER_TEMP/llama/libsaha_llama_trial.so"
@@ -45,5 +45,41 @@ jobs:
         with:
           name: llama-native-trial-${{ matrix.abi }}
           path: ${{ runner.temp }}/llama-artifact/
+          if-no-files-found: error
+          retention-days: 7
+  package:
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: llama-native-trial-*
+          path: ${{ runner.temp }}/native-binaries
+      - name: Package optional trial, with no model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jni/arm64-v8a" "$RUNNER_TEMP/jni/x86_64" "$RUNNER_TEMP/licenses"
+          for abi in arm64-v8a x86_64; do
+            cp "$RUNNER_TEMP/native-binaries/llama-native-trial-$abi/libsaha_llama_trial.so" "$RUNNER_TEMP/jni/$abi/"
+          done
+          cp native/llama/THIRD_PARTY_LICENSE "$RUNNER_TEMP/licenses/LLAMA_CPP_LICENSE.txt"
+          gradle :app:assembleDebug -PsahaLlamaNativeDir="$RUNNER_TEMP/jni"
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libsaha_llama_trial.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/x86_64/libsaha_llama_trial.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/LLAMA_CPP_LICENSE.txt'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Saha-AI-optional-llama-trial-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7

@@ -12,10 +12,19 @@ import android.widget.*;
 import java.time.Clock;
 import org.saha.ai.core.CommandEngine;
 import org.saha.ai.core.LocalEngineCandidate;
+import org.saha.ai.core.LocalModelImport;
+import java.io.File;
+import java.io.InputStream;
+import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
     private CommandEngine engine;
     private AssistantDispatcher dispatcher;
+    private final ExecutorService localTrialWorker=Executors.newSingleThreadExecutor();
+    private Future<?> localTask;
+    private static final int PICK_GGUF=402;
+    private File modelDirectory(){return new File(getNoBackupFilesDir(),"llama-model-trial");}
+    private File importedModel(){return new File(modelDirectory(),"chosen-model.gguf");}
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         ReminderReceiver.ensureChannel(this);
@@ -86,6 +95,7 @@ public class MainActivity extends Activity {
         button(root,"Voice language",this::voiceDialog);
         button(root,"WhatsApp notification access",this::notificationAccessDialog);
         button(root,"Local AI engine options (evaluation)",this::localEngineDialog);
+        button(root,"llama.cpp model trial",this::llamaTrialDialog);
         button(root,"AI connection settings (HTTPS)",this::connectionDialog);
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
     }
@@ -112,7 +122,7 @@ public class MainActivity extends Activity {
         LocalEngineCandidate[] candidates=LocalEngineCandidate.values();
         int[] selected={prefs.selected().ordinal()};
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
-        TextView info=new TextView(this);info.setText("Choose a candidate to evaluate. The three runtimes are not integrated yet, and this choice does not change any active HTTPS connection or download a model.");
+        TextView info=new TextView(this);info.setText("Choose a candidate to evaluate. Trial selection does not change any active HTTPS connection or download a model. llama.cpp has a separate optional test build; LiteRT-LM and MLC LLM integration remains pending.");
         form.addView(info);
         RadioGroup group=new RadioGroup(this);group.setOrientation(RadioGroup.VERTICAL);
         for(LocalEngineCandidate candidate:candidates){
@@ -128,6 +138,63 @@ public class MainActivity extends Activity {
                 boolean saved=prefs.save(candidates[selected[0]]);
                 Toast.makeText(this,saved?"Trial choice saved. Runtime not connected.":"Could not save trial choice.",Toast.LENGTH_LONG).show();
             }).setNegativeButton("Cancel",null).show();
+    }
+    private void llamaTrialDialog(){
+        if(!LlamaTrialNative.available()){
+            new AlertDialog.Builder(this).setTitle("Optional llama.cpp trial")
+                .setMessage("This lightweight APK has no native llama.cpp library. Use the separate trial APK when available. No model has been downloaded.")
+                .setPositiveButton("Close",null).show();return;
+        }
+        boolean hasModel=importedModel().isFile();
+        new AlertDialog.Builder(this).setTitle("Local llama.cpp trial")
+            .setMessage((hasModel?"A private GGUF is imported.":"No GGUF imported yet.")+
+                "\nChoose a compatible, licensed GGUF file you already have. Up to 2 GB; loading can still exceed phone memory. All inference in this trial is local; nothing is sent to HTTPS.")
+            .setPositiveButton(hasModel?"Replace GGUF":"Choose GGUF",(d,w)->{
+                if(localTask!=null&&!localTask.isDone()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
+                // The button explicitly names replacement; the file picker is a second deliberate step.
+                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                try{startActivityForResult(i,PICK_GGUF);}catch(ActivityNotFoundException e){Toast.makeText(this,"File picker unavailable.",Toast.LENGTH_LONG).show();}
+            })
+            .setNeutralButton(hasModel?"Run local question":"Close",(d,w)->{if(hasModel)localQuestionDialog();})
+            .setNegativeButton("Cancel",null).show();
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=PICK_GGUF||resultCode!=RESULT_OK||data==null||data.getData()==null||!LlamaTrialNative.available())return;
+        if(localTask!=null&&!localTask.isDone()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
+        final Uri uri=data.getData();
+        Toast.makeText(this,"Importing the selected file privately; no network download requested by Saha.",Toast.LENGTH_LONG).show();
+        localTask=localTrialWorker.submit(()->{
+            String message;
+            try(InputStream stream=getContentResolver().openInputStream(uri)){
+                long size=LocalModelImport.copyGguf(stream,modelDirectory(),LocalModelImport.MAX_BYTES);
+                message="GGUF imported ("+(size/1024/1024)+" MB). Open the llama.cpp trial to run a local question.";
+            }catch(Exception e){message="Could not import GGUF. Existing model was not replaced.";}
+            final String result=message;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,result,Toast.LENGTH_LONG).show();});
+        });
+    }
+    private void localQuestionDialog(){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        EditText prompt=new EditText(this);prompt.setHint("Synthetic question, e.g. 17 + 26?");form.addView(prompt);
+        TextView response=new TextView(this);response.setText("Local trial only. No tools or automatic actions.");form.addView(response);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Run local llama.cpp")
+            .setView(scroll).setPositiveButton("Run",null)
+            .setNeutralButton("Cancel generation",(d,w)->LlamaTrialNative.cancel())
+            .setNegativeButton("Close",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(localTask!=null&&!localTask.isDone()){response.setText("A local task is still running.");return;}
+            String input=prompt.getText().toString().trim();if(input.isEmpty()){response.setText("Enter a question.");return;}
+            response.setText("Loading local model and generating…");
+            localTask=localTrialWorker.submit(()->{
+                String result;
+                try{result=LlamaTrialNative.infer(modelDirectory(),importedModel(),input);}
+                catch(Exception|LinkageError e){result="Local trial failed or was cancelled. No remote provider was contacted.";}
+                final String output=result;runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())response.setText(output);});
+            });
+        }));
+        dialog.setOnDismissListener(d->{LlamaTrialNative.cancel();});
+        dialog.show();
     }
     private void connectionDialog(){
         ConnectionSettings settings=new ConnectionSettings(this);
@@ -150,7 +217,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){Toast.makeText(this,"Use a valid HTTPS endpoint, model and required token.",Toast.LENGTH_LONG).show();}
         }));dialog.show();
     }
-    @Override public void onDestroy(){if(dispatcher!=null)dispatcher.close();super.onDestroy();}
+    @Override public void onDestroy(){if(dispatcher!=null)dispatcher.close();LlamaTrialNative.cancel();localTrialWorker.shutdownNow();super.onDestroy();}
     @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this); }
     private void button(LinearLayout root,String label,Runnable action){
         Button b=new Button(this); b.setText(label); b.setAllCaps(false);
