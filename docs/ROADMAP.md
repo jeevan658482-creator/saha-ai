@@ -15,7 +15,19 @@
 - Design, logo, distribution and public usage privacy.
 - Android notification visibility on lock screen and OEM battery handling, phone test.
 
-## Status
+## Release readiness checkpoint (January 2, 2027)
+
+The GitHub repository is public, MIT licensed, and signed development APKs are available through the in-app update flow. The first self-updating APK was v0.8.1. Android requires the user's approval of the system update installer; the app does not silently install or remove software.
+
+- **Working development features:** dashboard and recent AI chats; private notes, shopping lists and dated reminders; floating voice commands and typed device actions; optional native app handoffs, read-only WhatsApp notification access, and unsent message drafts. No unrestricted screen control or automatic messaging.
+- **Validated so far:** latest public checkpoint v0.9.8, 408 automated checks, release signature and published APK checksum verified. Live Android emulator upgrade through v0.9.7 retained local data; v0.9.8 live-upgrade result is pending at this checkpoint. Physical Realme speech, notifications, alarms and battery behaviour remain unverified.
+- **AI engines:** llama.cpp is recommended for evaluation, not declared the winner. Standard signed APK includes its pinned native runtime for supported 64-bit Android, requires an explicitly imported compatible model, and never downloads weights automatically. LiteRT-LM has a trial adapter; MLC LLM remains evaluation-only. The synthetic test fixture proves runtime plumbing, not answer quality. Trained-model comparison is pending. Compare answer correctness and quality first, then speed and memory usage, with Kannada support as the final priority.
+- **Privacy and connections:** optional explicit HTTPS provider; private local AI replies and notes are excluded from remote context in the staged local-context work. Paired encrypted note/list file exchange is owner-confirmed. Private Wi-Fi transfer, opt-in per-request local context and private chat search/rename are staged but still require Android/release validation. No account synchronization, managed backend, Cloudflare deployment or live third-party credentials are claimed.
+- **Next release gates:** verify app-driven updates and retained data; validate staged Android features; measure trained models only after the appropriate files are available; perform a physical-device end-to-end test; review consent, accessibility, backup and reliability before a production launch. Do not publish or claim unverified compatibility.
+
+The entries below are historical development checkpoints; earlier pending items may now be resolved as described above.
+
+## Historical initial status
 Implemented: initial native Android source, foreground floating control, deterministic local command core, note persistence, exact-alarm scheduling path, MIT license and core test harness. Not yet verified on phone; no deployed cloud/site, billing, WhatsApp or Zoom connection.
 
 ## January 1, 2027 validation
