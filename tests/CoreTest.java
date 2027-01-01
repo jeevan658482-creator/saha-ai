@@ -55,6 +55,8 @@ class CoreTest {
             public boolean whatsapp(String msg){drafts.add("WA:"+msg);return true;}
             public String readWhatsApp(){return "Current message: hello";}
             public boolean calendar(String title,Instant s,Instant e){drafts.add("CAL:"+title);return true;}
+            public boolean alarm(String label,LocalTime time){drafts.add("ALARM:"+time+":"+label);return true;}
+            public boolean showAlarms(){drafts.add("ALARM_LIST");return true;}
         };
         CommandEngine e3=new CommandEngine(store,new CommandEngine.Reminders(){
             public boolean schedule(String m,Instant t){return true;}
@@ -103,6 +105,27 @@ class CoreTest {
         Clock dst=Clock.fixed(Instant.parse("2027-03-13T12:00:00Z"),ZoneId.of("America/New_York"));
         CommandEngine dstEngine=new CommandEngine(store,(m,t)->{throw new AssertionError("DST gap was scheduled");},dst);
         check(dstEngine.handle("remind me tomorrow at 02:30 impossible").contains("ambiguous or unavailable"),"reject DST gap");
+
+        int beforeKannada=times.size();
+        check(engine.handle("ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೬:೨೦ಕ್ಕೆ ಮತ್ತು ೧೬:೨೫ಕ್ಕೆ ಮೀಟಿಂಗ್ ೨ ಜನ").contains("2027-01-02 16:20, 2027-01-02 16:25"),"Kannada future pair");
+        check(times.get(beforeKannada).equals(Instant.parse("2027-01-02T10:50:00Z")),"Kannada digits normalize time");
+        check(times.get(beforeKannada+1).equals(Instant.parse("2027-01-02T10:55:00Z")),"Kannada second time");
+        check(engine.handle("ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ನಾಲ್ಕು ಗಂಟೆ").contains("explicit reminder time"),"ambiguous spoken words rejected");
+        check(engine.handle("ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ 25:20 ತಪ್ಪು").contains("invalid"),"invalid Kannada time rejected");
+        check(times.size()==beforeKannada+2,"invalid Kannada inputs schedule nothing");
+        check(e3.handle("alarm at 7:30 am wake up").contains("07:30"),"explicit alarm handoff");
+        check(drafts.get(drafts.size()-1).equals("ALARM:07:30:wake up"),"alarm payload");
+        check(e3.handle("alarm at 7:30 pm evening").contains("19:30"),"PM alarm conversion");
+        int alarmDrafts=drafts.size();
+        check(e3.handle("alarm at 25:00 bad").contains("invalid"),"bad alarm rejected");
+        check(drafts.size()==alarmDrafts,"invalid alarm no native intent");
+        check(e3.handle("show alarms").equals("Clock alarms opened."),"show alarms");
+        check(engine.handle("alarm at 7:30 am").contains("not confirmed"),"no false alarm success");
+        List<String> savedMessages=new ArrayList<>();
+        CommandEngine knMessages=new CommandEngine(store,(m,t)->{savedMessages.add(m);return true;},clock);
+        check(knMessages.handle("ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೬:೨೦ಕ್ಕೆ ಹಾಲು ೨ ಲೀಟರ್").contains("16:20"),"localized date and exact time");
+        check(savedMessages.equals(List.of("ಹಾಲು ೨ ಲೀಟರ್")),"Kannada reminder message not changed");
+        check(e3.handle("alarm at 0:00 pm bad").contains("invalid"),"invalid 12-hour alarm");
         System.out.println(testCount+" core checks passed.");
     }
 }

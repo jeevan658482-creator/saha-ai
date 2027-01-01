@@ -17,6 +17,8 @@ Use a clean test profile with no private messages. Install the same-signer dev A
 | Reboot before scheduled time | Pending records restore; past time shows missed when allowed |
 | Read reminders, cancel a distinct time | Matching reminder scheduled at that time is removed; duplicates are not silently removed |
 | Deny notification or exact alarm permission | No false confirmation |
+| Clock alarm request at a definite time | System Clock opens with the requested time; verify date and alarm status manually |
+| Kannada explicit numeric reminder | Kannada digits and multiple times parsed; unclear times rejected |
 | Calendar draft | Native event screen opens with title/times; no event until user saves |
 | WhatsApp draft | Recipient selection and draft; no automatic Send |
 | Notification access disabled | Read WhatsApp explains permission is unavailable |

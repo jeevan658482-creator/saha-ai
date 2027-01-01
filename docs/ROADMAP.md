@@ -48,3 +48,6 @@ Implemented: initial native Android source, foreground floating control, determi
 - Future-date reminders, dated cancellation and calendar drafts accept today, tomorrow and an explicit ISO date. No implicit rollover for elapsed times. Ambiguous/unavailable local times and invalid date batches are rejected.
 - Reminder list shows the full date. Android battery saving can delay alerts, notably a pair scheduled five minutes apart; no guarantee of specific delivery under Doze.
 - Engine evaluation decision: at the planned engine integration stage, offer llama.cpp (recommended), Google LiteRT-LM and MLC LLM. Select the final runtime after real device tests for speed, memory and Kannada answer quality; remove the other two only after the owner confirms. Do not download any model automatically or claim an engine is usable before integration succeeds. Existing optional HTTPS configuration remains separate; no cloud deployment.
+
+### Development build 0.6.0
+- Explicit alarm handoff to the installed Android Clock app without requesting bypass of its UI; the user checks the result there. Kannada reminder grammar accepts explicit date/time tokens, Kannada digits and multiple times; unsupported spoken number phrases do not guess. Actual on-device speech validation remains pending.

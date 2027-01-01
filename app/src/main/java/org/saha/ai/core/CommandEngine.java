@@ -26,7 +26,14 @@ public final class CommandEngine {
         boolean whatsapp(String message);
         default String readWhatsApp(){return "WhatsApp notification access is not enabled.";}
         boolean calendar(String title, Instant start, Instant end);
+        default boolean alarm(String label,LocalTime time){return false;}
+        default boolean showAlarms(){return false;}
     }
+    private static final Pattern ALARM = Pattern.compile(
+        "^(?:set )?alarm(?: at)? ("+TIME+")(?:\\s+(.+))?$",Pattern.CASE_INSENSITIVE);
+    private static final String KTIME="[0-9೦-೯]{1,2}:[0-9೦-೯]{2}(?:\\s*(?:am|pm))?(?:ಕ್ಕೆ)?";
+    private static final Pattern KREMIND=Pattern.compile(
+        "^(?:ರಿಮೈಂಡರ್ ಹಾಕು|ನೆನಪಿಸು)\\s+(?:(ಇಂದು|ನಾಳೆ|today|tomorrow|[0-9೦-೯]{4}-[0-9೦-೯]{2}-[0-9೦-೯]{2})\\s+)?("+KTIME+"(?:\\s+(?:and|ಮತ್ತು)\\s+"+KTIME+")*)\\s+(.+)$",Pattern.CASE_INSENSITIVE);
     private final DraftActions drafts;
     private static final Pattern CALENDAR = Pattern.compile(
         "^calendar (?:event )?(?:(?:on )?("+DATE+")\\s+)?(?:at )?(\\d{1,2}:\\d{2})\\s+to\\s+(\\d{1,2}:\\d{2})\\s+(.+)$",Pattern.CASE_INSENSITIVE);
@@ -47,6 +54,14 @@ public final class CommandEngine {
         if (raw == null || raw.trim().isEmpty()) return "I didn't catch that. Try again.";
         String text = raw.trim();
         if (text.length() > 2000) return "Please shorten that command.";
+        Matcher km=KREMIND.matcher(text);
+        if(km.matches()){
+            String date=km.group(1);
+            date=date==null?"":date.equals("ಇಂದು")?"today ":date.equals("ನಾಳೆ")?"tomorrow ":asciiDigits(date)+" ";
+            // Only the explicit date/time prefix is normalized; keep the user's note verbatim.
+            String times=asciiDigits(km.group(2)).replace("ಕ್ಕೆ","").replace("ಮತ್ತು","and");
+            text="remind me "+date+"at "+times+" to "+km.group(3);
+        }
         String lower = text.toLowerCase(Locale.ROOT);
         if (lower.equals("read notes") || lower.equals("what did i note") ||
                 lower.equals("ನೋಟ್ ಓದು") || lower.equals("ನಾನು ಏನು ಹೇಳಿದ್ದೆ") || lower.equals("ನೋಟ್ ಹೇಳು")) return read("notes");
@@ -71,6 +86,16 @@ public final class CommandEngine {
             return drafts!=null && drafts.whatsapp(message)
                 ? "WhatsApp draft opened. Choose the recipient and tap Send yourself."
                 : "I could not open WhatsApp. No message was sent.";
+        }
+        if(lower.equals("show alarms")||lower.equals("ಅಲಾರಂ ತೋರಿಸು"))
+            return drafts!=null&&drafts.showAlarms()?"Clock alarms opened.":"I could not open the Clock app.";
+        Matcher alarm=ALARM.matcher(text);
+        if(alarm.matches()){
+            LocalTime t=parseClockTime(alarm.group(1));
+            if(t==null)return "That alarm time is invalid. Try 07:30 or 7:30 am.";
+            String label=alarm.group(2)==null?"Saha alarm":alarm.group(2).trim();
+            return drafts!=null&&drafts.alarm(label,t)?"Alarm requested in Clock for "+t+". Check the alarm and its date in Clock."
+                :"I could not open the Clock app. Alarm not confirmed.";
         }
         Matcher calendar=CALENDAR.matcher(text);
         if(calendar.matches()){
@@ -134,7 +159,26 @@ public final class CommandEngine {
             if (!failed.isEmpty()) result += " Not set: "+String.join(", ",failed)+". Check permissions.";
             return result;
         }
-        return "I can save a note, read notes, add to a shopping list, or set a reminder. Try a supported command.";
+        if(text.startsWith("ರಿಮೈಂಡರ್ ಹಾಕು")||text.startsWith("ನೆನಪಿಸು"))
+            return "Use an explicit reminder time, for example: ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ 16:20 ಮೀಟಿಂಗ್.";
+        return "I can save notes, shopping lists, reminders, alarms and calendar drafts. Try a supported command.";
+    }
+    private static String asciiDigits(String text){
+        StringBuilder out=new StringBuilder();
+        for(char ch:text.toCharArray()){
+            int digit=Character.digit(ch,10);
+            if(digit>=0)out.append((char)('0'+digit));else out.append(ch);
+        }
+        return out.toString();
+    }
+    private static LocalTime parseClockTime(String raw){
+        Matcher tm=TIME_PART.matcher(raw.trim());
+        if(!tm.matches())return null;
+        int h=Integer.parseInt(tm.group(1)),m=Integer.parseInt(tm.group(2));
+        String meridiem=tm.group(3);
+        if(m>59||(meridiem==null&&h>23)||(meridiem!=null&&(h<1||h>12)))return null;
+        if(meridiem!=null)h=h%12+(meridiem.equalsIgnoreCase("pm")?12:0);
+        return LocalTime.of(h,m);
     }
     private LocalDate parseDate(String value){
         LocalDate today=LocalDate.now(clock);

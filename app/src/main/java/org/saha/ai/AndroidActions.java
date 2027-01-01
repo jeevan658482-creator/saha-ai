@@ -3,10 +3,12 @@ package org.saha.ai;
 import android.app.Activity;
 import android.content.*;
 import android.provider.CalendarContract;
+import android.provider.AlarmClock;
+import java.time.LocalTime;
 import java.time.Instant;
 import org.saha.ai.core.CommandEngine;
 
-/** These integrations only open native draft UI; never send or save on the user's behalf. */
+/** Native handoffs; no WhatsApp send or calendar save. Clock owns requested alarms. */
 final class AndroidActions implements CommandEngine.DraftActions {
     private final Context context;
     AndroidActions(Context context){this.context=context;}
@@ -23,6 +25,14 @@ final class AndroidActions implements CommandEngine.DraftActions {
         return open(new Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT,message).setPackage("com.whatsapp.w4b"));
     }
+    @Override public boolean alarm(String label,LocalTime time){
+        return open(new Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR,time.getHour())
+            .putExtra(AlarmClock.EXTRA_MINUTES,time.getMinute())
+            .putExtra(AlarmClock.EXTRA_MESSAGE,label)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI,false));
+    }
+    @Override public boolean showAlarms(){return open(new Intent(AlarmClock.ACTION_SHOW_ALARMS));}
     @Override public boolean calendar(String title,Instant start,Instant end){
         return open(new Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)
             .putExtra(CalendarContract.Events.TITLE,title)
