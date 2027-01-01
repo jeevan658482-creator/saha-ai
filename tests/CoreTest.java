@@ -443,6 +443,14 @@ class CoreTest {
         shoppingReminders.handle("shopping "+"x".repeat(1980));
         check(shoppingReminders.handle("remind me tomorrow at 19:00 to read shopping list").contains("too long")&&savedReminders.size()==before,"oversized list rejected without partial schedule");
         check(shoppingReminders.handle("remind me tomorrow at 19:00 to buy milk").contains("Reminder set")&&savedReminders.get(before).equals("buy milk"),"ordinary reminder unchanged");
+        check(org.saha.ai.core.VoiceDraft.append("","  open Calendar  ").equals("open Calendar"),"dictation creates review-only draft");
+        check(org.saha.ai.core.VoiceDraft.append("note ","milk").equals("note milk"),"preserve existing separator");
+        check(org.saha.ai.core.VoiceDraft.append("buy","ಹಾಲು").equals("buy ಹಾಲು"),"append Kannada without changing original text");
+        check(org.saha.ai.core.VoiceDraft.append("draft","question").equals("draft question"),"append never overwrites typed draft");
+        for(String bad:new String[]{null," ","x".repeat(4097)}){
+            try{org.saha.ai.core.VoiceDraft.append("existing",bad);throw new AssertionError("invalid dictation accepted");}
+            catch(IllegalArgumentException expected){check(true,"empty/oversized dictation rejected");}
+        }
         System.out.println(testCount+" core checks passed.");
     }
 }
