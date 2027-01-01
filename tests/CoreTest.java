@@ -130,6 +130,15 @@ class CoreTest {
         check(engine.handle("help").contains("remind me tomorrow at 16:20"),"command help");
         check(engine.handle("ಸಹಾಯ").contains("shopping list"),"Kannada help alias");
         check(times.size()==beforeHelp,"help does not execute actions");
+        var candidates=org.saha.ai.core.LocalEngineCandidate.values();
+        check(candidates.length==3,"three engine trial candidates");
+        check(Arrays.stream(candidates).filter(c->c.recommended()).count()==1,"only one recommendation");
+        check(org.saha.ai.core.LocalEngineCandidate.preferred(null)==org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP,"llama default trial choice");
+        check(org.saha.ai.core.LocalEngineCandidate.preferred("LITERT_LM")==org.saha.ai.core.LocalEngineCandidate.LITERT_LM,"restore LiteRT choice");
+        check(org.saha.ai.core.LocalEngineCandidate.preferred("MLC_LLM")==org.saha.ai.core.LocalEngineCandidate.MLC_LLM,"restore MLC choice");
+        check(org.saha.ai.core.LocalEngineCandidate.preferred("unknown")==org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP,"invalid stored trial preference safe");
+        check(org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP.displayLabel().contains("Recommended"),"recommendation visible");
+        check(!org.saha.ai.core.LocalEngineCandidate.MLC_LLM.recommended(),"alternatives remain available");
         System.out.println(testCount+" core checks passed.");
     }
 }

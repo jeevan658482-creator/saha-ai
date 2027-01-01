@@ -6,8 +6,8 @@ android {
         applicationId 'org.saha.ai'
         minSdk 26
         targetSdk 35
-        versionCode 7
-        versionName '0.6.1-dev'
+        versionCode 8
+        versionName '0.7.0-dev'
         testInstrumentationRunner 'org.saha.ai.SahaSmokeRunner'
     }
     compileOptions {

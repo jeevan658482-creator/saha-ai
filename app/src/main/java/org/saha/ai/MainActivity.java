@@ -11,6 +11,7 @@ import android.view.*;
 import android.widget.*;
 import java.time.Clock;
 import org.saha.ai.core.CommandEngine;
+import org.saha.ai.core.LocalEngineCandidate;
 
 public class MainActivity extends Activity {
     private CommandEngine engine;
@@ -84,7 +85,8 @@ public class MainActivity extends Activity {
         });
         button(root,"Voice language",this::voiceDialog);
         button(root,"WhatsApp notification access",this::notificationAccessDialog);
-        button(root,"AI connection settings",this::connectionDialog);
+        button(root,"Local AI engine options (evaluation)",this::localEngineDialog);
+        button(root,"AI connection settings (HTTPS)",this::connectionDialog);
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
     }
     private void voiceDialog(){
@@ -104,6 +106,28 @@ public class MainActivity extends Activity {
             .setMessage("Android's notification-access permission is broad. Saha only reads active WhatsApp notifications when you explicitly ask; it does not store or send them. It cannot read chat history. You can revoke access here at any time.")
             .setPositiveButton("Open Android settings",(d,w)->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
             .setNegativeButton("Cancel",null).show();
+    }
+    private void localEngineDialog(){
+        LocalEnginePreferences prefs=new LocalEnginePreferences(this);
+        LocalEngineCandidate[] candidates=LocalEngineCandidate.values();
+        int[] selected={prefs.selected().ordinal()};
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        TextView info=new TextView(this);info.setText("Choose a candidate to evaluate. The three runtimes are not integrated yet, and this choice does not change any active HTTPS connection or download a model.");
+        form.addView(info);
+        RadioGroup group=new RadioGroup(this);group.setOrientation(RadioGroup.VERTICAL);
+        for(LocalEngineCandidate candidate:candidates){
+            RadioButton item=new RadioButton(this);item.setId(candidate.ordinal()+1);
+            item.setText(candidate.displayLabel()+"\nModel format: "+candidate.modelFormat());
+            group.addView(item);
+        }
+        group.check(selected[0]+1);
+        group.setOnCheckedChangeListener((g,id)->{if(id>0&&id<=candidates.length)selected[0]=id-1;});
+        form.addView(group);
+        new AlertDialog.Builder(this).setTitle("Local AI engine evaluation").setView(form)
+            .setPositiveButton("Save trial choice",(d,w)->{
+                boolean saved=prefs.save(candidates[selected[0]]);
+                Toast.makeText(this,saved?"Trial choice saved. Runtime not connected.":"Could not save trial choice.",Toast.LENGTH_LONG).show();
+            }).setNegativeButton("Cancel",null).show();
     }
     private void connectionDialog(){
         ConnectionSettings settings=new ConnectionSettings(this);

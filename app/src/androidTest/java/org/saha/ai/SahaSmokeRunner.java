@@ -136,6 +136,7 @@ public class SahaSmokeRunner extends Instrumentation {
             runOnMainSync(()->{
                 check(hasText(a,"Saha AI"),"app launched");
                 check(hasText(a,"Start floating assistant"),"overlay start present");
+                check(hasText(a,"Local AI engine options"),"local engine trial entry point");
                 command(a,"note "+note);check(hasText(a,"I noted: "+note),"note saved and confirmed");
                 command(a,"read notes");check(hasText(a,note),"note recalled");
                 command(a,"ask ai synthetic question");check(hasText(a,"AI is not connected"),"AI disabled by default");
@@ -145,6 +146,12 @@ public class SahaSmokeRunner extends Instrumentation {
             runOnMainSync(a::finish);waitForIdleSync();first=null;
             second=startActivitySync(launch);waitForIdleSync();final Activity b=second;
             runOnMainSync(()->{command(b,"read notes");check(hasText(b,note),"note persists after activity restart");});
+            LocalEnginePreferences trial=new LocalEnginePreferences(target);
+            check(trial.selected()==org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP,"llama trial default");
+            check(trial.save(org.saha.ai.core.LocalEngineCandidate.LITERT_LM),"save alternate candidate");
+            check(new LocalEnginePreferences(target).selected()==org.saha.ai.core.LocalEngineCandidate.LITERT_LM,"trial preference persisted");
+            check(!new ConnectionSettings(target).isEnabled(),"trial preference does not enable a remote connection");
+            runOnMainSync(()->{command(b,"ask ai synthetic test");check(hasText(b,"AI is not connected"),"trial choice does not activate AI");});
             verifyAwakeReminder(target);
             verifyOverlay(target,b);
             result.putString("stream","\nSAHA_SMOKE_PASS "+checks+" checks\n");

@@ -54,3 +54,6 @@ Implemented: initial native Android source, foreground floating control, determi
 
 ### Development build 0.6.1
 - Setup includes a local command examples panel and a help command so the user can discover supported offline actions without contacting an AI provider.
+
+### Development build 0.7.0 — evaluation selector
+- Three visible local-engine evaluation choices, with llama.cpp recommended. This preference is stored separately from HTTPS settings and does not enable a runtime, route a request, or download models. Native adapters and measured comparison remain pending. See ENGINE_EVALUATION.md.
