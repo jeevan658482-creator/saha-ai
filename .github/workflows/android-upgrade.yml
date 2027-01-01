@@ -22,12 +22,12 @@ jobs:
       - name: Build two versions with same disposable test signing key
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaVersionCode=9 -PsahaVersionName=0.8.0
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/saha-v9.apk"
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/saha-v9-test.apk"
           gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaVersionCode=10 -PsahaVersionName=0.8.1
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/saha-v10.apk"
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/saha-v10-test.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/saha-old.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/saha-old-test.apk"
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaVersionCode=11 -PsahaVersionName=0.9.0
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/saha-new.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/saha-new-test.apk"
       - name: Start fresh API 35 emulator
         shell: bash
         run: |
@@ -55,17 +55,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          adb install "$RUNNER_TEMP/saha-v9.apk"
-          adb install "$RUNNER_TEMP/saha-v9-test.apk"
+          adb install "$RUNNER_TEMP/saha-old.apk"
+          adb install "$RUNNER_TEMP/saha-old-test.apk"
           adb shell pm grant org.saha.ai android.permission.POST_NOTIFICATIONS
           adb shell appops set org.saha.ai SCHEDULE_EXACT_ALARM allow
           adb shell run-as org.saha.ai mkdir -p cache
-          adb shell -T 'run-as org.saha.ai sh -c "cat > cache/saha-test-candidate.apk"' < "$RUNNER_TEMP/saha-v10.apk"
+          adb shell -T 'run-as org.saha.ai sh -c "cat > cache/saha-test-candidate.apk"' < "$RUNNER_TEMP/saha-new.apk"
           adb shell am instrument -w -r -e mode upgrade-seed org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/upgrade-seed.log"
           grep -q 'SAHA_UPGRADE_PASS upgrade-seed' "$RUNNER_TEMP/upgrade-seed.log"
           grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/upgrade-seed.log"
-          adb install -r "$RUNNER_TEMP/saha-v10.apk"
-          adb install -r "$RUNNER_TEMP/saha-v10-test.apk"
+          adb install -r "$RUNNER_TEMP/saha-new.apk"
+          adb install -r "$RUNNER_TEMP/saha-new-test.apk"
           adb shell am instrument -w -r -e mode upgrade-verify org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/upgrade-verify.log"
           grep -q 'SAHA_UPGRADE_PASS upgrade-verify' "$RUNNER_TEMP/upgrade-verify.log"
           grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/upgrade-verify.log"

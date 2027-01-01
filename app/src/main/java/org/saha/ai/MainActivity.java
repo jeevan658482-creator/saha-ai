@@ -23,6 +23,11 @@ public class MainActivity extends Activity {
     private CommandEngine engine;
     private AppUpdater updater;
     private AssistantDispatcher dispatcher;
+    private ChatArchive chats;
+    private String currentChat;
+    private TextView chatHistory,connectionStatus,chatTitle;
+    private boolean chatBusy;
+    private final int INK=0xff16332e, MUTED=0xff47675f, ACCENT=0xff316d66;
     private final ExecutorService localTrialWorker=Executors.newSingleThreadExecutor();
     private Future<?> localTask;
     private static final int PICK_GGUF=402,PICK_LITERT=403;
@@ -36,6 +41,7 @@ public class MainActivity extends Activity {
         engine = new CommandEngine(new LocalStore(this),
                 ReminderReceiver.actions(this), Clock.systemDefaultZone(),new AndroidActions(this));
         dispatcher=new AssistantDispatcher(this,engine);
+        chats=new ChatArchive(this);currentChat=chats.current();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int padding = (int)(24 * getResources().getDisplayMetrics().density);
@@ -48,11 +54,35 @@ public class MainActivity extends Activity {
             return insets;
         });
         root.setBackgroundColor(0xfff2f8f6);
-        TextView title = new TextView(this); title.setText("Saha AI"); title.setTextSize(32);
+        TextView title = text("Saha AI",32,INK); title.setTypeface(null,android.graphics.Typeface.BOLD);
         root.addView(title);
-        TextView info = new TextView(this);
-        info.setText("Your personal assistant • development build\nTap the floating button to speak. Notes stay on this device. Android battery saving may delay reminders. Optional AI sends only commands explicitly starting with ask AI.");
-        root.addView(info);
+        root.addView(text("Your private assistant workspace",15,MUTED));
+        connectionStatus=text("",14,MUTED);root.addView(connectionStatus);
+        refreshConnectionStatus();
+        LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);
+        navButton(nav,"Recent chats",this::recentChats);navButton(nav,"New chat",this::newChat);root.addView(nav);
+        LinearLayout tools=new LinearLayout(this);tools.setOrientation(LinearLayout.HORIZONTAL);
+        navButton(tools,"Memories",this::memoriesDialog);navButton(tools,"Plugins",this::pluginsDialog);
+        navButton(tools,"Connections",this::connectionsOverview);root.addView(tools);
+        chatTitle=text("",20,INK);root.addView(chatTitle);
+        chatHistory=text("",15,INK);chatHistory.setTextIsSelectable(true);
+        ScrollView historyScroll=new ScrollView(this);
+        historyScroll.setBackgroundColor(0xffFFFFFF);
+        historyScroll.addView(chatHistory);
+        root.addView(historyScroll,new LinearLayout.LayoutParams(-1,dp(190)));
+        refreshChat();
+        EditText command = new EditText(this); command.setHint("Type a question or command…");
+        command.setMaxLines(4);root.addView(command);
+        TextView result = text("",15,INK);result.setTextIsSelectable(true);
+        LinearLayout composer=new LinearLayout(this);composer.setOrientation(LinearLayout.HORIZONTAL);
+        navButton(composer,"Run typed command",()-> {
+            result.setText("Working…");
+            dispatcher.dispatch(command.getText().toString(),result::setText);
+        });
+        navButton(composer,"Ask AI",()->askQuestion(command,result));
+        root.addView(composer);root.addView(result);
+        root.addView(text("Ask AI sends only the question you submit to your configured provider. Device commands remain local. Chat history stays on this phone.",13,MUTED));
+        root.addView(text("Device tools and settings",22,INK));
         button(root,"1. Allow floating button",() -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName()))));
         button(root,"2. Allow voice & notifications",() -> {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}, 10);
@@ -69,13 +99,6 @@ public class MainActivity extends Activity {
             startForegroundService(new Intent(this,FloatingService.class));
         });
         button(root,"Stop floating assistant",() -> stopService(new Intent(this,FloatingService.class)));
-        EditText command = new EditText(this); command.setHint("note buy carrots 1 kg"); root.addView(command);
-        TextView result = new TextView(this);
-        button(root,"Run typed command",() -> {
-            result.setText("Working…");
-            dispatcher.dispatch(command.getText().toString(),result::setText);
-        });
-        root.addView(result);
         button(root,"View local notes and shopping list",()-> {
             LocalStore store=new LocalStore(this);
             String notes=String.join("\n",store.read("notes")), shopping=String.join("\n",store.read("shopping"));
@@ -108,6 +131,87 @@ public class MainActivity extends Activity {
         if(updater.available())button(root,"Check for updates",()->updater.check(true));
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
         updater.check(false);
+    }
+    private int dp(int size){return Math.round(size*getResources().getDisplayMetrics().density);}
+    private TextView text(String label,int size,int color){
+        TextView view=new TextView(this);view.setText(label);view.setTextSize(size);view.setTextColor(color);
+        view.setPadding(dp(8),dp(6),dp(8),dp(6));return view;
+    }
+    private void navButton(LinearLayout row,String label,Runnable action){
+        Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(13);
+        b.setOnClickListener(v->action.run());row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+    }
+    private void refreshConnectionStatus(){
+        if(connectionStatus==null)return;
+        ConnectionSettings c=new ConnectionSettings(this);
+        connectionStatus.setText(c.isEnabled()?"AI provider configured • "+c.model()+" (not verified live)":"Offline tools ready • AI provider not connected");
+    }
+    private void refreshChat(){
+        if(chatHistory==null)return;
+        ChatArchive.Session session=chats.session(currentChat);
+        chatTitle.setText(session.title());
+        StringBuilder transcript=new StringBuilder();
+        for(ChatArchive.Turn turn:session.turns()){
+            transcript.append("You: ").append(turn.question()).append("\n\nSaha: ").append(turn.answer()).append("\n\n");
+        }
+        chatHistory.setText(transcript.length()==0?"Start a new conversation. Ask a question with Ask AI, or run a device command below.":transcript.toString().trim());
+        chatHistory.post(()->{if(chatHistory.getParent() instanceof ScrollView scroll)scroll.fullScroll(View.FOCUS_DOWN);});
+    }
+    private void newChat(){
+        if(chatBusy){Toast.makeText(this,"Wait for the current AI question.",Toast.LENGTH_SHORT).show();return;}
+        String id=chats.newChat();if(!id.isEmpty()){currentChat=id;refreshChat();}
+    }
+    private void askQuestion(EditText input,TextView result){
+        if(chatBusy){result.setText("An AI question is already in progress.");return;}
+        String question=input.getText().toString().trim();
+        if(question.isEmpty()||question.length()>2000){result.setText("Enter a question of up to 2,000 characters.");return;}
+        ConnectionSettings c=new ConnectionSettings(this);
+        if(!c.isEnabled()){result.setText("AI is not connected. Use Connections to set a provider. Offline commands still work.");return;}
+        String id=currentChat;chatBusy=true;result.setText("Waiting for AI…");
+        dispatcher.askQuestion(question,response->{
+            chatBusy=false;result.setText(response);
+            if(!chats.append(id,question,response))result.append("\nChat history could not be saved.");
+            else if(id.equals(currentChat)){input.setText("");refreshChat();}
+        });
+    }
+    private void recentChats(){
+        if(chatBusy){Toast.makeText(this,"Wait for the current AI question.",Toast.LENGTH_SHORT).show();return;}
+        var sessions=chats.sessions();
+        if(sessions.isEmpty()){new AlertDialog.Builder(this).setTitle("Recent chats").setMessage("No saved AI chats yet.").setPositiveButton("Close",null).show();return;}
+        String[] labels=sessions.stream().map(s->s.title()+" • "+s.turns().size()+" replies").toArray(String[]::new);
+        new AlertDialog.Builder(this).setTitle("Recent chats").setItems(labels,(d,w)->{
+            if(chats.select(sessions.get(w).id())){currentChat=sessions.get(w).id();refreshChat();}
+        }).setNeutralButton("Clear history",(d,w)->new AlertDialog.Builder(this).setTitle("Delete all AI chat history?")
+            .setMessage("Saved conversations on this phone will be deleted. Notes, shopping lists and reminders are not affected.")
+            .setPositiveButton("Delete",(a,b)->{if(chats.clear())newChat();}).setNegativeButton("Cancel",null).show())
+            .setNegativeButton("Close",null).show();
+    }
+    private void memoriesDialog(){
+        LocalStore store=new LocalStore(this);
+        String notes=String.join("\n",store.read("notes")),shopping=String.join("\n",store.read("shopping"));
+        String reminders=engine.handle("read reminders");
+        TextView content=text("Notes\n"+(notes.isBlank()?"No notes":notes)+"\n\nShopping\n"+(shopping.isBlank()?"Empty list":shopping)+"\n\nReminders\n"+reminders,16,INK);
+        ScrollView scroll=new ScrollView(this);scroll.addView(content);
+        new AlertDialog.Builder(this).setTitle("Memories on this device").setView(scroll).setPositiveButton("Close",null).show();
+    }
+    private boolean installed(String pkg){
+        try{getPackageManager().getPackageInfo(pkg,0);return true;}catch(PackageManager.NameNotFoundException e){return false;}
+    }
+    private void pluginsDialog(){
+        String access=android.provider.Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
+        boolean notification=access!=null&&java.util.Arrays.stream(access.split(":")).anyMatch(x->x.startsWith(getPackageName()+"/"));
+        String availability="Device tools • Available offline\nNotes, shopping lists, reminders and app launches.\n\nCalendar & Clock • Native handoff; review in destination.\n\nWhatsApp • "+(installed("com.whatsapp")||installed("com.whatsapp.w4b")?"Installed":"Not detected")+"; notification permission "+(notification?"granted":"not granted")+". Drafts require you to send.\n\nZoom • "+(installed("us.zoom.videomeetings")?"Installed":"Not detected")+"; app handoff only, no authenticated API.\n\nOrbit / device sync • Not connected.\nCodex / LM Studio • No native account connection.";
+        TextView content=text(availability,15,INK);ScrollView scroll=new ScrollView(this);scroll.addView(content);
+        new AlertDialog.Builder(this).setTitle("Plugins & integrations").setView(scroll)
+            .setNeutralButton("WhatsApp permission",(d,w)->notificationAccessDialog()).setPositiveButton("Close",null).show();
+    }
+    private void connectionsOverview(){
+        ConnectionSettings c=new ConnectionSettings(this);
+        LocalEnginePreferences prefs=new LocalEnginePreferences(this);
+        String detail="HTTPS AI • "+(c.isEnabled()?"Configured: "+c.model()+" (live response not verified)":"Disconnected")+"\n\nLocal model candidate • "+prefs.selected().displayLabel()+"\nRuntime: "+(trialAvailable(false)||trialAvailable(true)?"Trial adapter present; imported model required":"Not included in this standard APK")+"\n\nDevice pairing • Not connected\nMemory is local unless explicitly shared in a future supported pairing.";
+        TextView content=text(detail,15,INK);ScrollView scroll=new ScrollView(this);scroll.addView(content);
+        new AlertDialog.Builder(this).setTitle("Connections").setView(scroll)
+            .setPositiveButton("Configure HTTPS AI",(d,w)->connectionDialog()).setNeutralButton("Local engine",(d,w)->localEngineDialog()).setNegativeButton("Close",null).show();
     }
     private void voiceDialog(){
         VoiceSettings prefs=new VoiceSettings(this);
@@ -265,18 +369,18 @@ public class MainActivity extends Activity {
         EditText token=new EditText(this);token.setHint("Bearer token (if required; re-enter to save)");token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);form.addView(token);
         CheckBox managed=new CheckBox(this);managed.setText("Managed Saha endpoint (authentication required)");managed.setChecked(settings.managed());form.addView(managed);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Optional AI connection").setView(form)
-            .setPositiveButton("Save",null).setNeutralButton("Disconnect",(d,w)->settings.clear())
+            .setPositiveButton("Save",null).setNeutralButton("Disconnect",(d,w)->{settings.clear();refreshConnectionStatus();})
             .setNegativeButton("Cancel",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
                 if(!settings.save(endpoint.getText().toString(),model.getText().toString(),token.getText().toString(),managed.isChecked()))
                     throw new IllegalStateException();
-                dialog.dismiss();Toast.makeText(this,"Connection saved; not yet tested.",Toast.LENGTH_SHORT).show();
+                dialog.dismiss();refreshConnectionStatus();Toast.makeText(this,"Connection saved; not yet tested.",Toast.LENGTH_SHORT).show();
             }catch(Exception e){Toast.makeText(this,"Use a valid HTTPS endpoint, model and required token.",Toast.LENGTH_LONG).show();}
         }));dialog.show();
     }
     @Override public void onDestroy(){if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();LlamaTrialNative.cancel();LiteRtTrialRuntime.cancel();localTrialWorker.shutdownNow();super.onDestroy();}
-    @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this); }
+    @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this);refreshConnectionStatus(); }
     private void button(LinearLayout root,String label,Runnable action){
         Button b=new Button(this); b.setText(label); b.setAllCaps(false);
         b.setOnClickListener(v->action.run()); root.addView(b);

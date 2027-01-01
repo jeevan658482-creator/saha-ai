@@ -19,6 +19,11 @@ final class AssistantDispatcher implements AutoCloseable {
         if(closed)return;
         String question=EndpointPolicy.explicitQuestion(command==null||command.length()>2000?command:CommandEngine.stripGreeting(command));
         if(question==null){result.accept(commands.handle(command));return;}
+        askQuestion(question,result);
+    }
+    void askQuestion(String question,Consumer<String> result){
+        if(closed)return;
+        if(question==null||question.isBlank()||question.length()>2000){result.accept("Enter a question of up to 2,000 characters.");return;}
         if(!connection.isEnabled()){result.accept("AI is not connected. Set a connection first. Notes and reminders still work.");return;}
         if(pending!=null&&!pending.isDone()){result.accept("An AI question is already in progress.");return;}
         pending=io.submit(()->{

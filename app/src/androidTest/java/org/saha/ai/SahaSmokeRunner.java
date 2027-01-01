@@ -140,16 +140,21 @@ public class SahaSmokeRunner extends Instrumentation {
             if("upgrade-seed".equals(mode)||"upgrade-verify".equals(mode)){
                 LocalStore local=new LocalStore(target);
                 if("upgrade-seed".equals(mode)){
+                    ChatArchive chat=new ChatArchive(target);
+                    String id=chat.newChat();
+                    check(chat.append(id,"Synthetic upgrade question","Synthetic upgrade answer"),"synthetic chat seeded");
                     check(local.save("notes","saha-upgrade-note"),"synthetic note seeded");
                     check(local.save("shopping","saha-upgrade-shopping"),"synthetic shopping seeded");
                     check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),"synthetic reminder seeded");
                     java.io.File candidate=new java.io.File(target.getCacheDir(),"saha-test-candidate.apk");
-                    check(AppUpdater.verifyPackage(target,candidate,10),"same signer and higher version accepted");
-                    check(!AppUpdater.verifyPackage(target,candidate,11),"wrong expected version rejected");
+                    check(AppUpdater.verifyPackage(target,candidate,11),"same signer and higher version accepted");
+                    check(!AppUpdater.verifyPackage(target,candidate,12),"wrong expected version rejected");
                     java.io.File bad=new java.io.File(target.getCacheDir(),"saha-test-bad.apk");
                     try(java.io.FileOutputStream out=new java.io.FileOutputStream(bad)){out.write(new byte[]{1,2,3});}
-                    check(!AppUpdater.verifyPackage(target,bad,10),"invalid APK rejected");
+                    check(!AppUpdater.verifyPackage(target,bad,11),"invalid APK rejected");
                 }else{
+                    ChatArchive chat=new ChatArchive(target);
+                    check(chat.session(chat.current()).turns().stream().anyMatch(t->t.answer().equals("Synthetic upgrade answer")),"chat retained across APK upgrade");
                     check(local.read("notes").contains("saha-upgrade-note"),"notes retained across APK upgrade");
                     check(local.read("shopping").contains("saha-upgrade-shopping"),"shopping retained across APK upgrade");
                     check(new ReminderStore(target).all().stream().anyMatch(r->r.message.equals("saha-upgrade-reminder")),"reminder retained across APK upgrade");
@@ -192,6 +197,12 @@ public class SahaSmokeRunner extends Instrumentation {
             first=startActivitySync(launch);waitForIdleSync();final Activity a=first;
             runOnMainSync(()->{
                 check(hasText(a,"Saha AI"),"app launched");
+                check(hasText(a,"Recent chats"),"recent chats entry exists");
+                check(hasText(a,"Memories"),"memories entry exists");
+                check(hasText(a,"Plugins"),"plugins entry exists");
+                check(hasText(a,"Connections"),"connections entry exists");
+                check(hasText(a,"Ask AI"),"in-app text AI entry exists");
+                check(hasText(a,"AI provider not connected"),"connection status is honest by default");
                 check(hasText(a,"Start floating assistant"),"overlay start present");
                 check(hasText(a,"Local AI engine options"),"local engine trial entry point");
                 check(hasText(a,"llama.cpp model trial"),"local model trial screen entry point");
@@ -208,6 +219,18 @@ public class SahaSmokeRunner extends Instrumentation {
             runOnMainSync(a::finish);waitForIdleSync();first=null;
             second=startActivitySync(launch);waitForIdleSync();final Activity b=second;
             runOnMainSync(()->{command(b,"read notes");check(hasText(b,note),"note persists after activity restart");});
+            ChatArchive archive=new ChatArchive(target);
+            check(archive.clear(),"clear synthetic chat archive");
+            String chat=archive.newChat();
+            check(!chat.isBlank(),"create new chat");
+            check(archive.append(chat,"Synthetic AI prompt","Synthetic answer"),"save synthetic AI turn");
+            ChatArchive reopened=new ChatArchive(target);
+            check(reopened.session(chat).turns().size()==1,"chat persists across new archive");
+            check(reopened.session(chat).turns().get(0).answer().equals("Synthetic answer"),"persisted answer exact");
+            String next=reopened.newChat();
+            check(!next.equals(chat)&&reopened.session(next).turns().isEmpty(),"new conversation independent");
+            check(reopened.select(chat)&&reopened.current().equals(chat),"select recent conversation");
+            check(reopened.clear()&&reopened.sessions().isEmpty(),"explicit chat clear works");
             LocalEnginePreferences trial=new LocalEnginePreferences(target);
             check(trial.selected()==org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP,"llama trial default");
             check(trial.save(org.saha.ai.core.LocalEngineCandidate.LITERT_LM),"save alternate candidate");
