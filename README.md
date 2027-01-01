@@ -71,3 +71,6 @@ Use Memories → Transfer / backup to export an encrypted .sahabackup or preview
 
 ## License
 MIT for the code in this repository. Third-party AI models and service terms are separate.
+
+### Saved local comparison reports
+Explicit benchmark runs save the latest completed synthetic report per llama.cpp or LiteRT-LM engine. Each report includes model SHA-256, timestamp, device, exact-match lower bound, review-needed answers, failures and median cold latency of nonempty answers. Cancelled runs never replace a previous completed report. Reports are local and can be deleted independently. No peak RAM metric or engine winner is claimed; no model is auto-downloaded. MLC remains evaluation-only.

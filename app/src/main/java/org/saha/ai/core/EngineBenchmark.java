@@ -42,11 +42,37 @@ public final class EngineBenchmark {
         }
         return List.copyOf(results);
     }
+    /** Compare cold end-to-end timings for nonempty successful answers only, never speed for failed runs. */
+    public record Summary(int completed,int exact,int exactTotal,int failed,int review,int successful,long medianMillis) {}
+    public static Summary summarize(List<Result> results){
+        int exact=0,failed=0,review=0;
+        List<Long> times=new ArrayList<>();
+        for(Result r:results){
+            if("failed".equals(r.status()))failed++;
+            else{times.add(r.elapsedMillis());if("exact match".equals(r.status()))exact++;else review++;}
+        }
+        times.sort(Long::compare);
+        int n=times.size();
+        long median=n==0?-1:n%2==1?times.get(n/2):times.get(n/2-1)+(times.get(n/2)-times.get(n/2-1))/2;
+        return new Summary(results.size(),exact,(int)PROMPTS.stream().filter(p->p.exact()!=null).count(),failed,review,n,median);
+    }
+    /** Fingerprint an explicitly imported model only. No model data is stored or sent. */
+    public static String fingerprint(java.io.File file,BooleanSupplier cancelled)throws java.io.IOException,java.security.GeneralSecurityException{
+        var digest=java.security.MessageDigest.getInstance("SHA-256");
+        try(var in=new java.io.BufferedInputStream(new java.io.FileInputStream(file))){
+            byte[] buf=new byte[65536];int n;
+            while((n=in.read(buf))!=-1){if(cancelled.getAsBoolean())throw new java.io.InterruptedIOException("Benchmark cancelled");digest.update(buf,0,n);}
+        }
+        if(cancelled.getAsBoolean())throw new java.io.InterruptedIOException("Benchmark cancelled");
+        StringBuilder hex=new StringBuilder(64);for(byte b:digest.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));return hex.toString();
+    }
     public static String report(List<Result> results){
         long exact=results.stream().filter(r->"exact match".equals(r.status())).count();
         long failures=results.stream().filter(r->"failed".equals(r.status())).count();
         long known=PROMPTS.stream().filter(p->p.exact()!=null).count();
+        Summary summary=summarize(results);
         StringBuilder out=new StringBuilder("Synthetic benchmark: "+results.size()+"/"+PROMPTS.size()+" prompts completed.\nExact matches: "+exact+"/"+known+" (not a final accuracy score). Failures: "+failures+".\nPriority: English answer quality/accuracy; latency and memory; Kannada last. Human review of non-exact and open answers required.\n");
+        out.append("Successful answer median cold latency: ").append(summary.medianMillis()<0?"not available":summary.medianMillis()+" ms").append(" (").append(summary.successful()).append(" nonempty answers). Memory peak not measured.\n");
         for(Result r:results)out.append("\n").append(r.prompt.id()).append(" [").append(r.prompt.language()).append("] ").append(r.status()).append(" — ").append(r.elapsedMillis()).append(" ms cold end-to-end\nReference: ").append(r.prompt.reference()).append("\nOutput: ").append(r.output()).append("\n");
         return out.toString();
     }

@@ -333,6 +333,16 @@ public class SahaSmokeRunner extends Instrumentation {
             var purchases=memory.read("shopping");
             check(memory.changeEntry("shopping",purchases,purchases.indexOf("synthetic-merge-shopping"),null),"purchase removes one selected entry");
             check(!memory.read("shopping").contains("synthetic-merge-shopping")&&memory.read("shopping").containsAll(before.shopping()),"purchase preserves other shopping");
+            BenchmarkReports history=new BenchmarkReports(target);
+            check(history.delete(false)&&history.delete(true),"synthetic report state clean");
+            check(history.latest(false).isEmpty()&&history.latest(true).isEmpty(),"no invented benchmark reports");
+            check(history.saveCompleted(false,"synthetic completed llama report",true),"completed report persists");
+            check(!history.saveCompleted(false,"partial cancelled run",false),"cancelled report never replaces");
+            check(new BenchmarkReports(target).latest(false).equals("synthetic completed llama report"),"previous completed report retained");
+            check(history.saveCompleted(true,"synthetic completed LiteRT report",true),"other engine report stored independently");
+            check(!history.saveCompleted(false,"x".repeat(64001),true),"oversized report rejected");
+            check(history.delete(false)&&history.latest(false).isEmpty()&&history.latest(true).equals("synthetic completed LiteRT report"),"delete one report leaves other engine unchanged");
+            check(history.delete(true),"synthetic report cleanup");
             DevicePairStore pairing=new DevicePairStore(target);
             check(pairing.disconnect(),"synthetic pair state clean");
             var phonePair=org.saha.ai.core.DevicePairing.begin();var peerPair=org.saha.ai.core.DevicePairing.begin();
