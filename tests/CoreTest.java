@@ -403,6 +403,18 @@ class CoreTest {
         String multilingual="ನಮಸ್ಕಾರ".repeat(200);
         var largeQuestion=org.saha.ai.core.LocalPromptContext.build(multilingual,localTurns,List.of("notes secret"),List.of(),true,true);
         check(largeQuestion.prompt().equals(multilingual)&&!largeQuestion.hasContext()&&largeQuestion.omitted()>0,"no truncation of user question to fit context");
+        var chatFields=List.of("College project", "AI question","Kannada ಉತ್ತರ","Budget 100");
+        check(org.saha.ai.core.ChatSearch.matches("COLLEGE budget",chatFields),"search matches terms across one conversation, case-insensitive");
+        check(org.saha.ai.core.ChatSearch.matches("ಉತ್ತರ",chatFields),"Kannada literal search");
+        check(org.saha.ai.core.ChatSearch.matches("ＡＩ",chatFields),"Unicode normalized search");
+        check(!org.saha.ai.core.ChatSearch.matches("college missing",chatFields),"all terms must match");
+        check(!org.saha.ai.core.ChatSearch.matches(".*",chatFields),"regex syntax remains literal");
+        check(!org.saha.ai.core.ChatSearch.matches("",chatFields)&&!org.saha.ai.core.ChatSearch.validQuery("a".repeat(121)),"empty and oversized searches rejected");
+        check(org.saha.ai.core.ChatSearch.validateTitle("  New   title  ").equals("New title"),"title trims whitespace");
+        for(String bad:new String[]{"","a".repeat(57),"bad\nname"}){
+            try{org.saha.ai.core.ChatSearch.validateTitle(bad);throw new AssertionError("invalid title accepted");}
+            catch(IllegalArgumentException expected){check(true,"invalid title rejected");}
+        }
         System.out.println(testCount+" core checks passed.");
     }
 }

@@ -313,20 +313,63 @@ public class MainActivity extends Activity {
         },()->{localChatCancelled=true;cancelNative(liteRt);});
         if(localTask==null){chatBusy=false;localChatLiteRt=null;result.setText("Another local task is in progress.");}
     }
+    private String[] chatLabels(java.util.List<ChatArchive.Session> sessions){
+        return sessions.stream().map(s->s.title()+" • "+s.turns().size()+" replies\n"+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(s.updated()))).toArray(String[]::new);
+    }
+    private void openSavedChat(ChatArchive.Session session){
+        if(chatBusy)return;
+        if(chats.select(session.id())){currentChat=session.id();clearComposer();refreshChat();}
+        else Toast.makeText(this,"This conversation is no longer available.",Toast.LENGTH_SHORT).show();
+    }
     private void recentChats(){
         if(chatBusy){Toast.makeText(this,"Wait for the current AI question.",Toast.LENGTH_SHORT).show();return;}
         var sessions=chats.sessions();
         if(sessions.isEmpty()){new AlertDialog.Builder(this).setTitle("Recent chats").setMessage("No saved AI chats yet.").setPositiveButton("Close",null).show();return;}
-        String[] labels=sessions.stream().map(s->s.title()+" • "+s.turns().size()+" replies\n"+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(s.updated()))).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle("Recent chats").setItems(labels,(d,w)->{
-            if(chats.select(sessions.get(w).id())){currentChat=sessions.get(w).id();clearComposer();refreshChat();}
-        }).setNeutralButton("Manage history",(d,w)->new AlertDialog.Builder(this).setTitle("Manage local chat history")
-            .setItems(new String[]{"Delete current chat","Delete all chats"},(a,b)->new AlertDialog.Builder(this)
-                .setTitle(b==0?"Delete current chat?":"Delete all AI chats?")
-                .setMessage("This removes the selected local conversation data. Notes, lists and reminders are not affected.")
-                .setPositiveButton("Delete",(x,y)->{boolean ok=b==0?chats.delete(currentChat):chats.clear();if(ok)newChat();else Toast.makeText(this,"Could not delete chat history.",Toast.LENGTH_SHORT).show();})
-                .setNegativeButton("Cancel",null).show()).setNegativeButton("Close",null).show())
+        new AlertDialog.Builder(this).setTitle("Recent chats").setItems(chatLabels(sessions),(d,w)->openSavedChat(sessions.get(w)))
+            .setPositiveButton("Search chats",(d,w)->searchChatDialog())
+            .setNeutralButton("Manage history",(d,w)->manageChatHistory())
             .setNegativeButton("Close",null).show();
+    }
+    private void searchChatDialog(){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
+        panel.addView(text("Search titles and saved AI questions/answers on this device only. Nothing is sent to a provider.",14,INK));
+        EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Search private chats");panel.addView(query);
+        AlertDialog form=new AlertDialog.Builder(this).setTitle("Search local chat history").setView(panel)
+            .setPositiveButton("Search",null).setNegativeButton("Cancel",null).create();
+        form.setOnShowListener(d->form.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String q=query.getText().toString();
+            if(!org.saha.ai.core.ChatSearch.validQuery(q)){query.setError("Enter 1–120 characters");return;}
+            var matches=chats.search(q);form.dismiss();
+            AlertDialog.Builder results=new AlertDialog.Builder(this).setTitle("Chat search • "+matches.size()+" matches")
+                .setPositiveButton("Search again",(a,b)->searchChatDialog()).setNegativeButton("Close",null);
+            if(matches.isEmpty())results.setMessage("No saved conversation matched all search terms.");
+            else results.setItems(chatLabels(matches),(a,b)->openSavedChat(matches.get(b)));
+            results.show();
+        }));form.show();
+    }
+    private void manageChatHistory(){
+        new AlertDialog.Builder(this).setTitle("Manage local chat history")
+            .setItems(new String[]{"Rename current chat","Delete current chat","Delete all chats"},(a,b)->{
+                if(b==0){renameChatDialog();return;}
+                new AlertDialog.Builder(this).setTitle(b==1?"Delete current chat?":"Delete all AI chats?")
+                    .setMessage("This removes the selected local conversation data. Notes, lists and reminders are not affected.")
+                    .setPositiveButton("Delete",(x,y)->{boolean ok=b==1?chats.delete(currentChat):chats.clear();if(ok)newChat();else Toast.makeText(this,"Could not delete chat history.",Toast.LENGTH_SHORT).show();})
+                    .setNegativeButton("Cancel",null).show();
+            }).setNegativeButton("Close",null).show();
+    }
+    private void renameChatDialog(){
+        final String id=currentChat;
+        var session=chats.session(id);
+        if(session.turns().isEmpty()){Toast.makeText(this,"Save an AI reply before naming the chat.",Toast.LENGTH_SHORT).show();return;}
+        EditText title=new EditText(this);title.setSingleLine(true);title.setText(session.title());
+        AlertDialog form=new AlertDialog.Builder(this).setTitle("Rename saved conversation").setView(title)
+            .setPositiveButton("Save title",null).setNegativeButton("Cancel",null).create();
+        form.setOnShowListener(d->form.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String name;try{name=org.saha.ai.core.ChatSearch.validateTitle(title.getText().toString());}
+            catch(IllegalArgumentException ex){title.setError(ex.getMessage());return;}
+            if(chatBusy||!chats.rename(id,name)){title.setError("Could not rename this chat");return;}
+            form.dismiss();refreshChat();
+        }));form.show();
     }
     private void memoriesDialog(){
         LocalStore store=new LocalStore(this);

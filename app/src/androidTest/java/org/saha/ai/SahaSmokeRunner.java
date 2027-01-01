@@ -102,6 +102,49 @@ public class SahaSmokeRunner extends Instrumentation {
             check(b!=null,label+" control exists");b.performClick();
         });
     }
+    private android.view.accessibility.AccessibilityNodeInfo findActive(android.view.accessibility.AccessibilityNodeInfo node,java.util.function.Predicate<android.view.accessibility.AccessibilityNodeInfo> predicate){
+        if(node==null)return null;if(predicate.test(node))return node;
+        for(int i=0;i<node.getChildCount();i++){var found=findActive(node.getChild(i),predicate);if(found!=null)return found;}
+        return null;
+    }
+    private android.view.accessibility.AccessibilityNodeInfo awaitActive(java.util.function.Predicate<android.view.accessibility.AccessibilityNodeInfo> predicate,String description)throws Exception{
+        long end=android.os.SystemClock.elapsedRealtime()+10000;
+        while(android.os.SystemClock.elapsedRealtime()<end){
+            var node=findActive(getUiAutomation().getRootInActiveWindow(),n->"org.saha.ai".contentEquals(String.valueOf(n.getPackageName()))&&predicate.test(n));
+            if(node!=null)return node;Thread.sleep(200);
+        }
+        throw new AssertionError("Missing synthetic chat UI: "+description);
+    }
+    private void clickActive(String label,boolean prefix)throws Exception{
+        var node=awaitActive(n->prefix?String.valueOf(n.getText()).startsWith(label):label.equals(String.valueOf(n.getText())),label);
+        while(node!=null&&!node.isClickable())node=node.getParent();
+        check(node!=null&&node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK),label+" clicked");
+    }
+    private void enterActive(String value)throws Exception{
+        var node=awaitActive(n->"android.widget.EditText".contentEquals(String.valueOf(n.getClassName())),"dialog field");
+        Bundle args=new Bundle();args.putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+        check(node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,args),"dialog text entered");
+    }
+    private void verifyChatSearchUi(Activity screen,ChatArchive archive,String chat)throws Exception{
+        click(screen,"Recent chats");
+        clickActive("Search chats",false);
+        awaitActive(n->"Search local chat history".equals(String.valueOf(n.getText())),"search title");
+        enterActive("Synthetic answer");
+        clickActive("Search",false);
+        awaitActive(n->"Chat search • 1 matches".equals(String.valueOf(n.getText())),"one matching chat");
+        clickActive("College research •",true);
+        waitForIdleSync();
+        runOnMainSync(()->{check(hasText(screen,"College research"),"search result opened");check(hasText(screen,"Synthetic answer"),"saved reply visible");});
+        click(screen,"Recent chats");
+        clickActive("Manage history",false);
+        clickActive("Rename current chat",false);
+        awaitActive(n->"Rename saved conversation".equals(String.valueOf(n.getText())),"rename title");
+        enterActive("Renamed UI chat");
+        clickActive("Save title",false);
+        waitForIdleSync();
+        check(archive.session(chat).title().equals("Renamed UI chat"),"UI rename persisted");
+        check(archive.session(chat).turns().get(0).answer().equals("Synthetic answer"),"UI rename preserves message");
+    }
     private android.app.PendingIntent foregroundStopAction(NotificationManager nm){
         for(StatusBarNotification entry:nm.getActiveNotifications()){
             if(entry.getId()!=10||entry.getNotification().actions==null)continue;
@@ -291,9 +334,17 @@ public class SahaSmokeRunner extends Instrumentation {
             check(reopened.session(chat).turns().size()==1,"chat persists across new archive");
             check(reopened.session(chat).turns().get(0).answer().equals("Synthetic answer"),"persisted answer exact");
             check(reopened.session(chat).turns().get(0).source().equals("Local"),"local source label persisted");
+            check(reopened.search("SYNTHETIC answer").size()==1,"local search finds saved reply");
+            check(reopened.search("not-in-archive").isEmpty(),"local search misses unavailable entry");
+            check(reopened.rename(chat,"College research"),"saved chat renamed");
+            check(new ChatArchive(target).session(chat).title().equals("College research"),"renamed title persisted");
+            check(reopened.search("college research").size()==1,"title searchable");
+            check(reopened.session(chat).turns().get(0).answer().equals("Synthetic answer"),"rename preserves content");
+            check(!reopened.rename("unknown","unused")&&!reopened.rename(chat,""),"invalid or missing title rejected");
             String next=reopened.newChat();
             check(!next.equals(chat)&&reopened.session(next).turns().isEmpty(),"new conversation independent");
             check(reopened.select(chat)&&reopened.current().equals(chat),"select recent conversation");
+            verifyChatSearchUi(b,reopened,chat);
             check(reopened.clear()&&reopened.sessions().isEmpty(),"explicit chat clear works");
             LocalEnginePreferences trial=new LocalEnginePreferences(target);
             check(trial.selected()==org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP,"llama trial default");
