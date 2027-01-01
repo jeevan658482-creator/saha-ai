@@ -56,6 +56,8 @@ jobs:
           adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           # Disposable emulator only: exercise the actual alarm/notification entry point.
           adb shell pm grant org.saha.ai android.permission.POST_NOTIFICATIONS
+          adb shell pm grant org.saha.ai android.permission.RECORD_AUDIO
+          adb shell appops set org.saha.ai SYSTEM_ALERT_WINDOW allow
           adb shell appops set org.saha.ai SCHEDULE_EXACT_ALARM allow
           adb shell svc power stayon true
           adb shell input keyevent KEYCODE_WAKEUP

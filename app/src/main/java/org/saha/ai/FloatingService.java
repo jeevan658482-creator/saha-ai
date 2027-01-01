@@ -52,6 +52,7 @@ public class FloatingService extends Service implements RecognitionListener {
         bubbleSize=Math.round(56*getResources().getDisplayMetrics().density);
         bubbleParams=new WindowManager.LayoutParams(bubbleSize,bubbleSize,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
+        bubbleParams.setTitle("Saha AI floating assistant");
         bubbleParams.gravity=Gravity.TOP|Gravity.START;
         android.content.SharedPreferences placement=getSharedPreferences("saha_bubble",MODE_PRIVATE);
         bubbleParams.x=placement.getInt("x",windowWidth()-bubbleSize); bubbleParams.y=placement.getInt("y",bubbleSize*4);

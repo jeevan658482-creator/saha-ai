@@ -40,3 +40,7 @@ The separate Android emulator smoke workflow builds both application and platfor
 Android [Doze documentation](https://developer.android.com/training/monitoring-device-state/doze-standby#adapt_your_app_to_doze) describes throttling of exact-and-allow-while-idle alarms. Do not silently disable battery optimizations or promise minute-perfect timing.
 
 The next smoke run also schedules a real synthetic alarm on an awake disposable emulator, checks that the notification appears after its target time, verifies the persisted record is removed and checks cancellation. It does not prove five-minute delivery in Doze or reboot recovery.
+
+Overlay smoke also grants microphone and overlay permissions on the disposable emulator, starts the actual floating service, checks the attached window and foreground stop notification, then stops and checks removal. No tap-to-record or real speech is attempted.
+
+A separate idle/reboot diagnostic schedules the requested five-minute pair, enters forced Doze with the screen off, records observed versus target timestamps, and checks for delivery after leaving Doze. It also reboots the disposable emulator and observes a persisted reminder notification (which may be marked missed if overdue). It runs on workflow updates or manual dispatch, not every push.

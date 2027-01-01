@@ -19,7 +19,10 @@ import java.util.UUID;
 /** Minimal platform instrumentation for a clean, synthetic emulator; no personal account or AI. */
 public class SahaSmokeRunner extends Instrumentation {
     private int checks;
-    @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+    private String mode;
+    @Override public void onCreate(Bundle args){
+        super.onCreate(args);mode=args==null?"smoke":args.getString("mode","smoke");start();
+    }
     private void check(boolean condition,String message){
         if(!condition)throw new AssertionError(message);checks++;
     }
@@ -76,6 +79,35 @@ public class SahaSmokeRunner extends Instrumentation {
         check(ReminderReceiver.actions(target).cancelAt(cancelAt).equals("Reminder cancelled."),"unique future alarm cancelled");
         check(store.all().stream().noneMatch(r->r.message.equals(cancelled)),"cancelled record removed");
     }
+    private boolean overlayWindowPresent() throws Exception{
+        try(android.os.ParcelFileDescriptor.AutoCloseInputStream in=
+                new android.os.ParcelFileDescriptor.AutoCloseInputStream(getUiAutomation().executeShellCommand("dumpsys window windows"))){
+            String dump=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+            return dump.lines().anyMatch(line->line.contains("Window{")&&line.contains("Saha AI floating assistant"));
+        }
+    }
+    private void click(Activity a,String label){
+        runOnMainSync(()->{
+            Button b=(Button)find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().equals(label));
+            check(b!=null,label+" control exists");b.performClick();
+        });
+    }
+    private void verifyOverlay(Context target,Activity activity) throws Exception{
+        check(android.provider.Settings.canDrawOverlays(target),"overlay permission granted on disposable emulator");
+        check(target.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED,
+            "microphone permission granted; no speech recording requested");
+        try{
+            click(activity,"Start floating assistant");
+            long deadline=android.os.SystemClock.elapsedRealtime()+15000;
+            while(android.os.SystemClock.elapsedRealtime()<deadline&&!overlayWindowPresent())Thread.sleep(200);
+            check(overlayWindowPresent(),"real floating overlay window attached");
+            NotificationManager nm=target.getSystemService(NotificationManager.class);
+            check(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n->n.getId()==10),"foreground stop notification exists");
+        }finally{click(activity,"Stop floating assistant");}
+        long deadline=android.os.SystemClock.elapsedRealtime()+15000;
+        while(android.os.SystemClock.elapsedRealtime()<deadline&&overlayWindowPresent())Thread.sleep(200);
+        check(!overlayWindowPresent(),"floating overlay removed on stop");
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();
         Activity first=null,second=null;
@@ -84,6 +116,20 @@ public class SahaSmokeRunner extends Instrumentation {
             // Never execute the synthetic smoke suite on an ordinary user's physical device.
             if(!android.os.Build.FINGERPRINT.contains("generic")&&!android.os.Build.FINGERPRINT.contains("sdk_gphone"))
                 throw new IllegalStateException("This smoke runner requires an Android emulator.");
+            if("doze-pair".equals(mode)||"reboot".equals(mode)){
+                check(target.getSystemService(NotificationManager.class).areNotificationsEnabled(),"notification permission");
+                check(target.getSystemService(AlarmManager.class).canScheduleExactAlarms(),"exact alarm permission");
+                long first=System.currentTimeMillis()/1000+("reboot".equals(mode)?120:40);
+                if("reboot".equals(mode)){
+                    check(ReminderReceiver.schedule(target,"saha-reboot-check",Instant.ofEpochSecond(first)),"reboot alarm scheduled");
+                    result.putString("stream","\nSAHA_REBOOT_ARMED "+first+"\n");
+                }else{
+                    check(ReminderReceiver.schedule(target,"saha-doze-first",Instant.ofEpochSecond(first)),"Doze first alarm scheduled");
+                    check(ReminderReceiver.schedule(target,"saha-doze-second",Instant.ofEpochSecond(first+300)),"Doze second alarm scheduled");
+                    result.putString("stream","\nSAHA_DOZE_ARMED "+first+" "+(first+300)+"\n");
+                }
+                finish(Activity.RESULT_OK,result);return;
+            }
             String note="smoke-"+UUID.randomUUID();
             Intent launch=new Intent(Intent.ACTION_MAIN).setClassName(target.getPackageName(),"org.saha.ai.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             first=startActivitySync(launch);waitForIdleSync();final Activity a=first;
@@ -100,6 +146,7 @@ public class SahaSmokeRunner extends Instrumentation {
             second=startActivitySync(launch);waitForIdleSync();final Activity b=second;
             runOnMainSync(()->{command(b,"read notes");check(hasText(b,note),"note persists after activity restart");});
             verifyAwakeReminder(target);
+            verifyOverlay(target,b);
             result.putString("stream","\nSAHA_SMOKE_PASS "+checks+" checks\n");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable error){
