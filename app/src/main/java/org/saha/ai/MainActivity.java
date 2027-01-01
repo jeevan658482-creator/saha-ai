@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
         LinearLayout composer=new LinearLayout(this);composer.setOrientation(LinearLayout.HORIZONTAL);
         navButton(composer,"Run typed command",()-> {
             String raw=command.getText().toString();
-            String stripped=CommandEngine.stripGreeting(raw);
+            String stripped=org.saha.ai.core.DirectCommand.normalize(CommandEngine.stripGreeting(raw));
             if(EndpointPolicy.requestsLocal(stripped)){
                 String question=EndpointPolicy.explicitLocalQuestion(stripped);
                 if(question==null){result.setText("Enter a question after ask local.");return;}

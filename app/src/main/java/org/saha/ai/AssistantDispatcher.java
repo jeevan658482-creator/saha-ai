@@ -18,7 +18,7 @@ final class AssistantDispatcher implements AutoCloseable {
     AssistantDispatcher(Context context,CommandEngine commands){this.commands=commands;connection=new ConnectionSettings(context);}
     void dispatch(String command,Consumer<String> result){
         if(closed)return;
-        String question=EndpointPolicy.explicitQuestion(command==null||command.length()>2000?command:CommandEngine.stripGreeting(command));
+        String question=EndpointPolicy.explicitQuestion(command==null||command.length()>2000?command:DirectCommand.normalize(CommandEngine.stripGreeting(command)));
         if(question==null){result.accept(commands.handle(command));return;}
         askQuestion(question,result);
     }

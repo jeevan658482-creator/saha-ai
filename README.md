@@ -13,7 +13,11 @@ node --test server/test/*.test.mjs
 ```
 Install the debug APK on an Android test phone after it builds. Grant overlay and microphone only if wanted, notification permission for reminders, and exact-alarm permission. Start from setup; tap the S bubble to listen; tap again to cancel or long-press to stop. Stop is also accessible in the foreground notification.
 
-Example commands (initial deterministic grammar):
+Example commands (explicit deterministic grammar; natural aliases preserve the action boundary):
+- Could you open Calendar?
+- Please take a note: buy milk
+- Add carrots 1 kg to my shopping list
+- Remind me to call my friend tomorrow at 4:20 pm and 4:25 pm
 - search web Android tutorials (opens device search app)
 - search maps Bengaluru (opens maps)
 - dial +91 99999 00000 (opens dialer, never places a call)

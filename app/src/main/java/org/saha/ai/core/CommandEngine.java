@@ -61,7 +61,7 @@ public final class CommandEngine {
         if (raw == null || raw.trim().isEmpty()) return "I didn't catch that. Try again.";
         String text = raw.trim();
         if (text.length() > 2000) return "Please shorten that command.";
-        text=stripGreeting(text);
+        text=DirectCommand.normalize(stripGreeting(text));
         if(text.isEmpty())return "Hi! What can I do for you?";
         Matcher km=KREMIND.matcher(text);
         if(km.matches()){
