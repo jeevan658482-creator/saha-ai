@@ -44,18 +44,31 @@ final class LocalStore implements CommandEngine.Store {
     MemoryTransfer.Snapshot snapshot() throws org.json.JSONException{
         synchronized(LOCK){return new MemoryTransfer.Snapshot(readChecked("notes"),readChecked("shopping"));}
     }
-    boolean merge(MemoryTransfer.Snapshot snapshot){
+    private String receivedKey(String local,String peer){
+        if(local==null||peer==null||!local.matches("[0-9a-f]{32}")||!peer.matches("[0-9a-f]{32}")||local.equals(peer))
+            throw new IllegalArgumentException("Invalid peer IDs");
+        return "pair_received_"+local+"_"+peer;
+    }
+    long received(String local,String peer){synchronized(LOCK){return prefs.getLong(receivedKey(local,peer),0);}}
+    boolean mergePaired(MemoryTransfer.Received received,String local,String peer){
         synchronized(LOCK){
-            try{
-                // Preserve existing list order and all existing entries, including repeated items.
-                List<String> notes=readChecked("notes"), shopping=readChecked("shopping");
-                Set<String> seenNotes=new HashSet<>(notes),seenShopping=new HashSet<>(shopping);
-                for(String item:snapshot.notes())if(seenNotes.add(item))notes.add(item);
-                for(String item:snapshot.shopping())if(seenShopping.add(item))shopping.add(item);
-                // Both categories committed together. No overwrite or automatic reminder creation.
-                return prefs.edit().putString("notes",new JSONArray(notes).toString())
-                    .putString("shopping",new JSONArray(shopping).toString()).commit();
-            }catch(Exception e){return false;}
+            String key=receivedKey(local,peer);
+            if(received==null||received.sequence()<=prefs.getLong(key,0))return false;
+            return mergeInternal(received.snapshot(),key,received.sequence());
         }
+    }
+    boolean merge(MemoryTransfer.Snapshot snapshot){synchronized(LOCK){return mergeInternal(snapshot,null,0);}}
+    private boolean mergeInternal(MemoryTransfer.Snapshot snapshot,String sequenceKey,long sequence){
+        try{
+            List<String> notes=readChecked("notes"), shopping=readChecked("shopping");
+            Set<String> seenNotes=new HashSet<>(notes),seenShopping=new HashSet<>(shopping);
+            for(String item:snapshot.notes())if(seenNotes.add(item))notes.add(item);
+            for(String item:snapshot.shopping())if(seenShopping.add(item))shopping.add(item);
+            SharedPreferences.Editor editor=prefs.edit().putString("notes",new JSONArray(notes).toString())
+                .putString("shopping",new JSONArray(shopping).toString());
+            // Sequence and merged memory are committed together; a replay cannot add deleted entries back.
+            if(sequenceKey!=null)editor.putLong(sequenceKey,sequence);
+            return editor.commit();
+        }catch(Exception e){return false;}
     }
 }

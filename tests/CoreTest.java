@@ -329,6 +329,23 @@ class CoreTest {
         check(times.size()==beforeNatural+1&&times.get(times.size()-1).equals(Instant.parse("2027-01-02T01:30:00Z")),"natural reminder actual timestamp");
         check(engine.handle("please take a note: don't open Settings").contains("don't open Settings"),"natural note stores inert quoted command");
         check(engine.handle("How do I open Calendar?").contains("supported command"),"question about actions does not launch");
+        try{
+            var phone=org.saha.ai.core.DevicePairing.begin();var tablet=org.saha.ai.core.DevicePairing.begin();
+            var p=phone.derive(tablet.invitation());var t=tablet.derive(phone.invitation());
+            check(p.verification().equals(t.verification())&&p.verification().matches("[0-9A-F]{4}-[0-9A-F]{4}"),"both devices derive matching fingerprint");
+            check(p.localId().equals(t.peerId())&&p.peerId().equals(t.localId()),"pair identity direction");
+            check(Arrays.equals(p.memoryKey().getEncoded(),t.memoryKey().getEncoded()),"both independently derive same AES key");
+            check(p.memoryKey().getEncoded().length==32,"paired key is 256-bit");
+            var fresh=org.saha.ai.core.DevicePairing.begin();
+            var different=phone.derive(fresh.invitation());
+            check(!Arrays.equals(p.memoryKey().getEncoded(),different.memoryKey().getEncoded()),"fresh peer derives different key");
+            try{phone.derive(phone.invitation());throw new AssertionError("self-pair accepted");}catch(java.security.GeneralSecurityException expected){check(true,"self pairing rejected");}
+            try{phone.derive("SAHA1.xyz");throw new AssertionError("invalid invitation accepted");}catch(java.security.GeneralSecurityException expected){check(true,"invalid public key rejected");}
+            var notes=new org.saha.ai.core.MemoryTransfer.Snapshot(List.of("paired synthetic note"),List.of("paired shopping"));
+            byte[] encrypted=org.saha.ai.core.MemoryTransfer.seal(notes,p.memoryKey(),p.localId(),p.peerId(),1);
+            check(org.saha.ai.core.MemoryTransfer.open(encrypted,t.memoryKey(),t.peerId(),t.localId(),0).snapshot().equals(notes),"paired encrypted memory round-trip");
+            try{org.saha.ai.core.MemoryTransfer.open(encrypted,t.memoryKey(),t.peerId(),t.localId(),1);throw new AssertionError("replay accepted");}catch(java.io.IOException expected){check(true,"paired replay rejected");}
+        }catch(Exception ex){throw new AssertionError(ex);}
         System.out.println(testCount+" core checks passed.");
     }
 }
