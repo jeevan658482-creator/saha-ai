@@ -13,11 +13,17 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
 
 final class AppUpdater implements AutoCloseable {
     private final Activity activity;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private boolean busy,closed;
+    private boolean busy;
+    private volatile boolean closed;
+    private AtomicBoolean activeCancellation;
+    private ProgressDialog progressDialog;
     AppUpdater(Activity a){activity=a;}
     boolean available(){return UpdatePolicy.APP.equals(activity.getPackageName());}
     private void ui(Runnable r){activity.runOnUiThread(()->{if(!closed&&!activity.isFinishing()&&!activity.isDestroyed())r.run();});}
@@ -37,7 +43,7 @@ final class AppUpdater implements AutoCloseable {
                 ui(()->{busy=false;activity.getPreferences(0).edit().putLong("lastUpdateCheck",System.currentTimeMillis()).apply();
                     if(!release.newer(current)){if(manual)say("Saha AI is up to date.");return;}
                     new AlertDialog.Builder(activity).setTitle("Saha AI update available")
-                        .setMessage("Version "+release.versionName()+" ("+((release.size()+1048575)/1048576)+" MB). Keep your notes and reminders. Android will ask to install.")
+                        .setMessage("Version "+release.versionName()+" ("+String.format(java.util.Locale.ROOT,"%.1f",release.size()/1048576.0)+" MB). Keep your notes and reminders. Android will ask to install."+(release.size()>30L*1024*1024?"\nLarge update: use Wi-Fi if mobile data is limited.":""))
                         .setPositiveButton("Update",(d,w)->download(release)).setNegativeButton("Later",null).show();
                 });
             }catch(Exception e){ui(()->{busy=false;if(manual)say("Could not check for a verified release. Try again when online.");});}
@@ -51,18 +57,46 @@ final class AppUpdater implements AutoCloseable {
                 .setPositiveButton("Open settings",(d,w)->{try{activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.getPackageName())));}catch(ActivityNotFoundException e){say("Installation settings unavailable.");}})
                 .setNegativeButton("Cancel",null).show();return;
         }
-        busy=true;say("Downloading update…");
+        busy=true;
+        AtomicBoolean cancelled=new AtomicBoolean(false);activeCancellation=cancelled;
+        ProgressDialog dialog=new ProgressDialog(activity);
+        dialog.setTitle("Downloading verified Saha update");
+        dialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);dialog.setMax(100);
+        dialog.setMessage("Keep Saha open. You can cancel before installation.");
+        dialog.setCancelable(false);dialog.setButton(DialogInterface.BUTTON_NEGATIVE,"Cancel",(d,w)->{
+            cancelled.set(true);say("Stopping download…");
+        });
+        progressDialog=dialog;dialog.show();
         worker.submit(()->{
             File dst=UpdateFileProvider.verified(activity),part=new File(dst.getParentFile(),"saha-update-staging.apk");
             try{
                 if(dst.exists()&&!dst.delete())throw new IOException("Old update");
-                try(OutputStream out=new FileOutputStream(part)){fetch(r.apkUrl(),r.size(),out);}
+                long[] last={0};
+                try(OutputStream out=new FileOutputStream(part)){
+                    fetch(r.apkUrl(),r.size(),out,()->cancelled.get()||closed,size->{
+                        long now=android.os.SystemClock.elapsedRealtime();
+                        if(size==r.size()||now-last[0]>=250){last[0]=now;
+                            int percent=(int)Math.min(100,size*100/r.size());
+                            ui(()->{if(progressDialog==dialog&&dialog.isShowing())dialog.setProgress(percent);});
+                        }
+                    });
+                }
+                if(cancelled.get()||closed)throw new IOException("Cancelled");
                 if(part.length()!=r.size()||!hash(part).equals(r.sha256()))throw new IOException("Digest mismatch");
                 if(!verifyPackage(activity,part,r.versionCode()))throw new IOException("APK identity mismatch");
+                if(cancelled.get()||closed)throw new IOException("Cancelled");
                 if(!part.renameTo(dst))throw new IOException("Stage failed");
-                ui(()->{busy=false;install();});
-            }catch(Exception e){part.delete();dst.delete();ui(()->{busy=false;say("Update failed verification or download. Nothing installed.");});}
+                ui(()->{
+                    if(cancelled.get()){dst.delete();finishDownload(dialog,"Update cancelled. Nothing installed.");}
+                    else{finishDownload(dialog,null);install();}
+                });
+            }catch(Exception e){part.delete();dst.delete();ui(()->finishDownload(dialog,cancelled.get()?"Update cancelled. Nothing installed.":"Update failed verification or download. Nothing installed."));}
         });
+    }
+    private void finishDownload(ProgressDialog dialog,String message){
+        busy=false;activeCancellation=null;
+        if(progressDialog==dialog){if(dialog.isShowing())dialog.dismiss();progressDialog=null;}
+        if(message!=null)say(message);
     }
     private void install(){
         Uri uri=Uri.parse("content://"+activity.getPackageName()+".updates/verified-saha-update.apk");
@@ -89,8 +123,12 @@ final class AppUpdater implements AutoCloseable {
     }
     private static String hex(byte[] b){StringBuilder out=new StringBuilder();for(byte v:b)out.append(String.format(java.util.Locale.ROOT,"%02x",v&255));return out.toString();}
     private static void fetch(String address,long limit,OutputStream out)throws Exception{
+        fetch(address,limit,out,()->false,size->{});
+    }
+    private static void fetch(String address,long limit,OutputStream out,BooleanSupplier cancelled,LongConsumer progress)throws Exception{
         URI uri=URI.create(address);
         for(int i=0;i<=5;i++){
+            if(cancelled.getAsBoolean()||Thread.currentThread().isInterrupted())throw new IOException("Cancelled");
             if(!UpdatePolicy.allowed(uri))throw new IOException("Untrusted URL");
             HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();c.setConnectTimeout(15000);c.setReadTimeout(25000);c.setInstanceFollowRedirects(false);c.setRequestProperty("User-Agent","Saha-AI");
             try{
@@ -98,10 +136,11 @@ final class AppUpdater implements AutoCloseable {
                 if(status>=300&&status<400){String next=c.getHeaderField("Location");if(next==null)throw new IOException("Redirect missing");uri=uri.resolve(next);continue;}
                 if(status!=200||c.getContentLengthLong()>limit)throw new IOException("Invalid response");
                 try(InputStream in=c.getInputStream()){byte[] b=new byte[32768];long size=0;int n;
-                    while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted()||(size+=n)>limit)throw new IOException("Download limit");out.write(b,0,n);}}
+                    while((n=in.read(b))!=-1){if(cancelled.getAsBoolean()||Thread.currentThread().isInterrupted()||(size+=n)>limit)throw new IOException("Download cancelled or limit exceeded");out.write(b,0,n);progress.accept(size);}}
                 return;
             }finally{c.disconnect();}
         }throw new IOException("Too many redirects");
     }
-    @Override public void close(){closed=true;worker.shutdownNow();}
+    @Override public void close(){closed=true;if(activeCancellation!=null)activeCancellation.set(true);
+        if(progressDialog!=null&&progressDialog.isShowing())progressDialog.dismiss();progressDialog=null;worker.shutdownNow();}
 }
