@@ -361,6 +361,33 @@ class CoreTest {
             check(org.saha.ai.core.MemoryTransfer.open(encrypted,t.memoryKey(),t.peerId(),t.localId(),0).snapshot().equals(notes),"paired encrypted memory round-trip");
             try{org.saha.ai.core.MemoryTransfer.open(encrypted,t.memoryKey(),t.peerId(),t.localId(),1);throw new AssertionError("replay accepted");}catch(java.io.IOException expected){check(true,"paired replay rejected");}
         }catch(Exception ex){throw new AssertionError(ex);}
+        try{
+            var local=org.saha.ai.core.PeerLanProtocol.privateAddress("192.168.1.42");
+            check(local.getHostAddress().equals("192.168.1.42"),"LAN literal private address only");
+            for(String bad:List.of("8.8.8.8","127.0.0.1","0.0.0.0","localhost","192.168.001.1","192.168.1.255","172.32.0.5","10.0.0.999","::1")){
+                try{org.saha.ai.core.PeerLanProtocol.privateAddress(bad);throw new AssertionError("unsafe destination");}catch(java.io.IOException expected){check(true,"reject non-peer address");}
+            }
+            check(org.saha.ai.core.PeerLanProtocol.port("49152")==49152,"port bounds");
+            for(String bad:List.of("80","65536","-100","https:443")){try{org.saha.ai.core.PeerLanProtocol.port(bad);throw new AssertionError("bad port");}catch(java.io.IOException ok){check(true,"reject invalid LAN port");}}
+            var peerKey=new javax.crypto.spec.SecretKeySpec(new byte[32],"AES");
+            var snapshot=new org.saha.ai.core.MemoryTransfer.Snapshot(List.of("test note"),List.of("rice"));
+            byte[] envelope=org.saha.ai.core.MemoryTransfer.seal(snapshot,peerKey,"phone","tablet",3);
+            // A duplex in-memory stream, not an external connection.
+            var fromSender=new java.io.PipedInputStream(65536);var toReceiver=new java.io.PipedOutputStream(fromSender);
+            var fromReceiver=new java.io.PipedInputStream(65536);var toSender=new java.io.PipedOutputStream(fromReceiver);
+            var lanWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+            try{
+                var received=lanWorker.submit(()->{try(var in=fromSender;var out=toSender){return org.saha.ai.core.PeerLanProtocol.receive(in,out,peerKey,"phone","tablet",2);}});
+                try(var in=fromReceiver;var out=toReceiver){org.saha.ai.core.PeerLanProtocol.send(in,out,peerKey,"phone","tablet",envelope);}
+                check(received.get(5,java.util.concurrent.TimeUnit.SECONDS).snapshot().equals(snapshot),"mutually authenticated stream round trip");
+            }finally{lanWorker.shutdownNow();}
+            // Unauthenticated receiver must not receive ciphertext.
+            var forged=new java.io.ByteArrayOutputStream();
+            forged.write(new byte[]{'S','L','A','N',1});forged.write(new byte[64]);
+            var sent=new java.io.ByteArrayOutputStream();
+            try{org.saha.ai.core.PeerLanProtocol.send(new java.io.ByteArrayInputStream(forged.toByteArray()),sent,peerKey,"phone","tablet",envelope);throw new AssertionError("fake receiver accepted");}
+            catch(java.security.GeneralSecurityException expected){check(sent.size()==37,"wrong receiver receives handshake only, no envelope");}
+        }catch(Exception ex){throw new AssertionError(ex);}
         System.out.println(testCount+" core checks passed.");
     }
 }

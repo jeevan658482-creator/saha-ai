@@ -74,3 +74,6 @@ MIT for the code in this repository. Third-party AI models and service terms are
 
 ### Saved local comparison reports
 Explicit benchmark runs save the latest completed synthetic report per llama.cpp or LiteRT-LM engine. Each report includes model SHA-256, timestamp, device, exact-match lower bound, review-needed answers, failures and median cold latency of nonempty answers. Cancelled runs never replace a previous completed report. Reports are local and can be deleted independently. No peak RAM metric or engine winner is claimed; no model is auto-downloaded. MLC remains evaluation-only.
+
+### Opt-in local Wi-Fi transfer
+With both devices already verified and on the same trusted private Wi-Fi subnet, select Receive on one device and type its temporary address and port on the other. The receiver authenticates using the paired key before any encrypted notes/list payload is sent; the recipient reviews before merging. The transfer closes after one attempt, up to 90 seconds, Stop, or leaving the app. No DNS, public destination, discovery, automatic background sync, or cloud hosting. Acknowledgment means a verified preview is ready, not that memory was merged. Physical Wi-Fi/device tests remain necessary.

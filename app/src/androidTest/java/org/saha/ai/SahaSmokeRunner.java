@@ -358,6 +358,18 @@ public class SahaSmokeRunner extends Instrumentation {
             check(pairing.whileCurrent(storedPair,()->memory.mergePaired(incoming,storedPair.localId(),storedPair.peerId())),"authenticated peer memory merge committed");
             check(memory.received(storedPair.localId(),storedPair.peerId())==1&&memory.read("notes").contains("synthetic-peer-note"),"sequence and data committed together");
             check(!memory.mergePaired(incoming,storedPair.localId(),storedPair.peerId()),"paired replay blocked atomically");
+            // Disposable duplex streams exercise the authenticated wire protocol, not external networks.
+            byte[] lanEnvelope=org.saha.ai.core.MemoryTransfer.seal(peerMemory,remotePair.memoryKey(),remotePair.localId(),remotePair.peerId(),2);
+            var inRx=new java.io.PipedInputStream(65536);var outTx=new java.io.PipedOutputStream(inRx);
+            var inTx=new java.io.PipedInputStream(65536);var outRx=new java.io.PipedOutputStream(inTx);
+            var lanExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
+            try{
+                var preview=lanExecutor.submit(()->{try(var in=inRx;var out=outRx){return org.saha.ai.core.PeerLanProtocol.receive(in,out,storedPair.key(),storedPair.peerId(),storedPair.localId(),1);}});
+                try(var in=inTx;var out=outTx){org.saha.ai.core.PeerLanProtocol.send(in,out,remotePair.memoryKey(),remotePair.localId(),remotePair.peerId(),lanEnvelope);}
+                var resultLan=preview.get(5,java.util.concurrent.TimeUnit.SECONDS);
+                check(resultLan.sequence()==2&&resultLan.snapshot().equals(peerMemory),"Android authenticated stream preview");
+                check(memory.received(storedPair.localId(),storedPair.peerId())==1,"preview does not merge or advance sequence");
+            }finally{lanExecutor.shutdownNow();}
             check(pairing.disconnect()&&!pairing.configured()&&!pairing.matches(storedPair),"disconnect removes local pairing");
             check(!pairing.whileCurrent(storedPair,()->memory.mergePaired(incoming,storedPair.localId(),storedPair.peerId())),"revoked peer cannot merge");
             verifyAwakeReminder(target);

@@ -43,6 +43,8 @@ public class MainActivity extends Activity {
     private static final int PICK_GGUF=402,PICK_LITERT=403,EXPORT_MEMORY=404,IMPORT_MEMORY=405,EXPORT_PAIRED=406,IMPORT_PAIRED=407;
     private final ExecutorService backupWorker=Executors.newSingleThreadExecutor();
     private boolean backupBusy;
+    private PeerLanSession activeLan;
+    private AtomicBoolean activeLanAbort;
     private File modelDirectory(boolean liteRt){return new File(getNoBackupFilesDir(),liteRt?"litert-model-trial":"llama-model-trial");}
     private File importedModel(boolean liteRt){return new File(modelDirectory(liteRt),liteRt?"chosen-model.litertlm":"chosen-model.gguf");}
     private boolean trialAvailable(boolean liteRt){return liteRt?LiteRtTrialRuntime.available():LlamaTrialNative.available();}
@@ -446,7 +448,7 @@ public class MainActivity extends Activity {
     private void pluginsDialog(){
         String access=android.provider.Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
         boolean notification=access!=null&&java.util.Arrays.stream(access.split(":")).anyMatch(x->x.startsWith(getPackageName()+"/"));
-        String availability="Device tools • Available offline\nNotes, shopping lists, reminders and app launches.\n\nCalendar, Clock, maps, web search, dialer, SMS and email • Native handoffs; review in destination.\n\nWhatsApp • "+(installed("com.whatsapp")||installed("com.whatsapp.w4b")?"Installed":"Not detected")+"; notification permission "+(notification?"granted":"not granted")+". Drafts require you to send.\n\nZoom • "+(installed("us.zoom.videomeetings")?"Installed":"Not detected")+"; app handoff only, no authenticated API.\n\nOrbit / device sync • Not connected.\nCodex / LM Studio • No native account connection.";
+        String availability="Device tools • Available offline\nNotes, shopping lists, reminders and app launches.\n\nCalendar, Clock, maps, web search, dialer, SMS and email • Native handoffs; review in destination.\n\nWhatsApp • "+(installed("com.whatsapp")||installed("com.whatsapp.w4b")?"Installed":"Not detected")+"; notification permission "+(notification?"granted":"not granted")+". Drafts require you to send.\n\nZoom • "+(installed("us.zoom.videomeetings")?"Installed":"Not detected")+"; app handoff only, no authenticated API.\n\nOrbit • Not connected.\nDevice pairing • "+(new DevicePairStore(this).configured()?"Locally confirmed peer":"Not connected")+"; manual encrypted transfer.\nCodex / LM Studio • No native account connection.";
         TextView content=text(availability,15,INK);ScrollView scroll=new ScrollView(this);scroll.addView(content);
         new AlertDialog.Builder(this).setTitle("Plugins & integrations").setView(scroll)
             .setNeutralButton("WhatsApp permission",(d,w)->notificationAccessDialog()).setPositiveButton("Close",null).show();
@@ -546,15 +548,83 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Begin pairing",(d,w)->beginPairing()).setNegativeButton("Close",null).show();return;
         }
         new AlertDialog.Builder(this).setTitle("Locally confirmed peer")
-            .setMessage("Transfer encrypted notes and shopping lists through a file. The peer must confirm pairing separately. There is no live account sync, no automatic sending and no reminder transfer.")
-            .setPositiveButton("Export to peer",(d,w)->choosePaired(true))
-            .setNeutralButton("Import from peer",(d,w)->choosePaired(false))
-            .setNegativeButton("Manage pairing",(d,w)->new AlertDialog.Builder(this).setTitle("Device pairing")
-                .setItems(new String[]{"Disconnect peer"},(x,y)->new AlertDialog.Builder(this).setTitle("Disconnect paired device?")
-                    .setMessage("This removes the local pairing key. Existing notes and lists stay on this phone. The other device must disconnect separately.")
-                    .setPositiveButton("Disconnect",(a,b)->Toast.makeText(this,store.disconnect()?"Local peer disconnected.":"Could not disconnect peer.",Toast.LENGTH_LONG).show())
-                    .setNegativeButton("Keep pairing",null).show()).setNegativeButton("Close",null).show()).show();
+            .setItems(new String[]{"Export to peer (encrypted file)","Import from peer (encrypted file)","Send notes and lists over Wi-Fi","Receive notes and lists over Wi-Fi","Manage pairing"},
+                (d,w)->{if(w==0)choosePaired(true);else if(w==1)choosePaired(false);else if(w==2)lanSendForm();else if(w==3)lanReceiveConfirm();else managePairing(store);})
+            .setNegativeButton("Close",null).show();
     }
+    private void managePairing(DevicePairStore store){
+        new AlertDialog.Builder(this).setTitle("Device pairing")
+            .setItems(new String[]{"Disconnect peer"},(x,y)->new AlertDialog.Builder(this).setTitle("Disconnect paired device?")
+                .setMessage("This removes the local pairing key. Existing notes and lists stay on this phone. The other device must disconnect separately.")
+                .setPositiveButton("Disconnect",(a,b)->Toast.makeText(this,store.disconnect()?"Local peer disconnected.":"Could not disconnect peer.",Toast.LENGTH_LONG).show())
+                .setNegativeButton("Keep pairing",null).show()).setNegativeButton("Close",null).show();
+    }
+    private void lanSendForm(){
+        if(backupBusy)return;
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+        panel.addView(text("On the paired device, choose Receive over Wi-Fi. Enter its displayed private address and port. Only notes and shopping lists will be encrypted and sent. No contacts, reminders, chats or credentials. The receiver must review before merging.",14,INK));
+        EditText address=new EditText(this);address.setHint("Peer private IPv4 address");address.setSingleLine(true);panel.addView(address);
+        EditText port=new EditText(this);port.setHint("Peer port");port.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);panel.addView(port);
+        AlertDialog form=new AlertDialog.Builder(this).setTitle("Send to verified Wi-Fi peer").setView(panel).setPositiveButton("Send encrypted memory",null).setNegativeButton("Cancel",null).create();
+        form.setOnShowListener(d->form.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String host=address.getText().toString().trim(),number=port.getText().toString().trim();
+            try{org.saha.ai.core.PeerLanProtocol.privateAddress(host);org.saha.ai.core.PeerLanProtocol.port(number);}
+            catch(Exception e){Toast.makeText(this,"Enter the receiver's private address and port.",Toast.LENGTH_SHORT).show();return;}
+            form.dismiss();startLan(true,host,number);
+        }));form.show();
+    }
+    private void lanReceiveConfirm(){
+        if(backupBusy)return;
+        new AlertDialog.Builder(this).setTitle("Receive from verified Wi-Fi peer")
+            .setMessage("Both devices must be on trusted Wi-Fi and paired. Saha listens only on your private Wi-Fi address for up to 90 seconds while this screen is open. Nothing is merged without your review.")
+            .setPositiveButton("Start receiving",(d,w)->startLan(false,null,null)).setNegativeButton("Cancel",null).show();
+    }
+    private void cancelLan(){
+        if(activeLanAbort!=null)activeLanAbort.set(true);
+        if(activeLan!=null)activeLan.close();
+    }
+    private void startLan(boolean send,String address,String port){
+        if(backupBusy)return;
+        final PeerLanSession session;
+        try{session=PeerLanSession.open(this);}
+        catch(Exception e){Toast.makeText(this,"Connect to trusted private Wi-Fi first.",Toast.LENGTH_LONG).show();return;}
+        AtomicBoolean aborted=new AtomicBoolean(false);
+        activeLan=session;activeLanAbort=aborted;backupBusy=true;
+        TextView status=text(send?"Authenticating the receiving device…":"Opening a temporary private Wi-Fi receiver…",15,INK);
+        status.setTextIsSelectable(true);
+        ScrollView scroll=new ScrollView(this);scroll.addView(status);
+        AlertDialog progress=new AlertDialog.Builder(this).setTitle(send?"Wi-Fi memory transfer":"Waiting for paired peer").setView(scroll)
+            .setNegativeButton("Stop",(d,w)->cancelLan()).setCancelable(false).create();progress.show();
+        backupWorker.submit(()->{
+            DevicePairStore pairing=new DevicePairStore(this);LocalStore memory=new LocalStore(this);
+            try{
+                var peer=pairing.current();if(peer==null||aborted.get())throw new java.io.IOException("No confirmed peer");
+                if(send){
+                    long seq=pairing.nextSent(peer);
+                    byte[] envelope=org.saha.ai.core.MemoryTransfer.seal(memory.snapshot(),peer.key(),peer.localId(),peer.peerId(),seq);
+                    if(aborted.get()||!pairing.matches(peer))throw new java.io.IOException("Pair changed");
+                    session.send(address,port,peer,envelope);
+                    runOnUiThread(()->finishLan(session,progress,aborted,null,null,"Verified receiver received encrypted memory for preview. It has not necessarily merged it."));
+                }else{
+                    String destination=session.listen();
+                    runOnUiThread(()->{if(!aborted.get()&&progress.isShowing())status.setText("On your paired device, enter this address and port:\n"+destination+"\n\nWaiting for one verified peer; closes within 90 seconds. Tap Stop to cancel.");});
+                    var received=session.receive(peer,memory.received(peer.localId(),peer.peerId()));
+                    runOnUiThread(()->finishLan(session,progress,aborted,peer,received,null));
+                }
+            }catch(Exception failure){
+                runOnUiThread(()->finishLan(session,progress,aborted,null,null,"Transfer stopped or failed to authenticate. Nothing merged."));
+            }finally{session.close();}
+        });
+    }
+    private void finishLan(PeerLanSession session,AlertDialog dialog,AtomicBoolean aborted,DevicePairStore.Peer peer,org.saha.ai.core.MemoryTransfer.Received received,String message){
+        if(activeLan!=session)return;activeLan=null;activeLanAbort=null;backupBusy=false;
+        if(dialog.isShowing())dialog.dismiss();
+        if(isDestroyed()||isFinishing())return;
+        if(aborted.get()){Toast.makeText(this,"Wi-Fi transfer stopped; nothing merged.",Toast.LENGTH_SHORT).show();return;}
+        if(received!=null&&peer!=null)previewPaired(peer,received);
+        else finishBackup(message==null?"Transfer ended.":message);
+    }
+    @Override protected void onStop(){cancelLan();super.onStop();}
     private void beginPairing(){
         final org.saha.ai.core.DevicePairing pairing;
         try{pairing=org.saha.ai.core.DevicePairing.begin();}
@@ -630,7 +700,7 @@ public class MainActivity extends Activity {
         String detail="HTTPS AI • "+(c.isEnabled()?c.model()+" • "+c.status():"Disconnected")+
             "\n\nLocal model candidate • "+prefs.selected().displayLabel()+
             "\nllama.cpp: "+localModelStatus(false)+"\nLiteRT-LM: "+localModelStatus(true)+"\nMLC LLM: evaluation only (not connected)"+
-            "\n\nDevice pairing • "+(new DevicePairStore(this).configured()?"Locally confirmed peer":"Not connected")+"\nManual encrypted transfer only. Live account sync is not connected.";
+            "\n\nDevice pairing • "+(new DevicePairStore(this).configured()?"Locally confirmed peer":"Not connected")+"\nUser-initiated encrypted file or private Wi-Fi transfer. Live account sync is not connected.";
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.addView(text(detail,15,INK));Button pairButton=new Button(this);pairButton.setText("Device pairing");content.addView(pairButton);ScrollView scroll=new ScrollView(this);scroll.addView(content);
         AlertDialog connections=new AlertDialog.Builder(this).setTitle("Connections").setView(scroll)
             .setPositiveButton("Configure HTTPS AI",(d,w)->connectionDialog()).setNeutralButton("Local engine",(d,w)->localEngineMenu()).setNegativeButton("Close",null).create();
@@ -886,7 +956,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){Toast.makeText(this,"Use a valid HTTPS endpoint, model and required token.",Toast.LENGTH_LONG).show();}
         }));dialog.show();
     }
-    @Override public void onDestroy(){if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();localChatCancelled=true;LocalJobs.cancel(this);localTrialWorker.shutdown();backupWorker.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){cancelLan();if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();localChatCancelled=true;LocalJobs.cancel(this);localTrialWorker.shutdown();backupWorker.shutdown();super.onDestroy();}
     @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this);refreshConnectionStatus();refreshSummary(); }
     private void button(LinearLayout root,String label,Runnable action){
         Button b=new Button(this); b.setText(label);styleButton(b,false);
