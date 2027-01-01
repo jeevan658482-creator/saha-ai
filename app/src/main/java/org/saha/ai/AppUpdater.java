@@ -58,8 +58,7 @@ final class AppUpdater implements AutoCloseable {
                 if(dst.exists()&&!dst.delete())throw new IOException("Old update");
                 try(OutputStream out=new FileOutputStream(part)){fetch(r.apkUrl(),r.size(),out);}
                 if(part.length()!=r.size()||!hash(part).equals(r.sha256()))throw new IOException("Digest mismatch");
-                PackageInfo original=installed(),candidate=activity.getPackageManager().getPackageArchiveInfo(part.getAbsolutePath(),flags());
-                if(candidate==null||!UpdatePolicy.accepts(original.packageName,candidate.packageName,version(original),version(candidate),r.versionCode(),signer(original),signer(candidate)))throw new IOException("APK identity mismatch");
+                if(!verifyPackage(activity,part,r.versionCode()))throw new IOException("APK identity mismatch");
                 if(!part.renameTo(dst))throw new IOException("Stage failed");
                 ui(()->{busy=false;install();});
             }catch(Exception e){part.delete();dst.delete();ui(()->{busy=false;say("Update failed verification or download. Nothing installed.");});}
@@ -73,6 +72,11 @@ final class AppUpdater implements AutoCloseable {
     }
     private static int flags(){return Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;}
     private PackageInfo installed()throws PackageManager.NameNotFoundException{return activity.getPackageManager().getPackageInfo(activity.getPackageName(),flags());}
+    static boolean verifyPackage(Context c,File apk,long expected)throws Exception{
+        PackageManager pm=c.getPackageManager();
+        PackageInfo original=pm.getPackageInfo(c.getPackageName(),flags()),candidate=pm.getPackageArchiveInfo(apk.getAbsolutePath(),flags());
+        return candidate!=null&&UpdatePolicy.accepts(original.packageName,candidate.packageName,version(original),version(candidate),expected,signer(original),signer(candidate));
+    }
     private static long version(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
     private static String signer(PackageInfo p)throws Exception{
         Signature[] s=Build.VERSION.SDK_INT>=28?(p.signingInfo==null?null:p.signingInfo.getApkContentsSigners()):p.signatures;

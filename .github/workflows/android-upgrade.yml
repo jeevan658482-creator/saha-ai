@@ -1,0 +1,79 @@
+name: Android version upgrade
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/android-upgrade.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build two versions with same disposable test signing key
+        run: |
+          set -euo pipefail
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaVersionCode=9 -PsahaVersionName=0.8.0
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/saha-v9.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/saha-v9-test.apk"
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaVersionCode=10 -PsahaVersionName=0.8.1
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/saha-v10.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/saha-v10-test.apk"
+      - name: Start fresh API 35 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm || { echo "KVM unavailable on this runner"; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$MANAGER" ]]; then
+            MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -1)"
+          fi
+          test -x "$MANAGER" || { echo "Android SDK manager not found"; exit 1; }
+          TOOLS="$(dirname "$MANAGER")"
+          "$MANAGER" --sdk_root="$SDK" --install "system-images;android-35;google_apis;x86_64" "emulator" "platform-tools"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          printf "%s\n" "$SDK/platform-tools" "$SDK/emulator" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/saha-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | "$TOOLS/avdmanager" create avd --force --name saha-smoke --package "system-images;android-35;google_apis;x86_64"
+          nohup "$SDK/emulator/emulator" -avd saha-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/saha-emulator.log" 2>&1 &
+          timeout 360 adb wait-for-device
+          timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 3; done'
+          adb shell input keyevent 82
+      - name: Verify real upgrade retains data
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install "$RUNNER_TEMP/saha-v9.apk"
+          adb install "$RUNNER_TEMP/saha-v9-test.apk"
+          adb shell pm grant org.saha.ai android.permission.POST_NOTIFICATIONS
+          adb shell appops set org.saha.ai SCHEDULE_EXACT_ALARM allow
+          adb shell run-as org.saha.ai mkdir -p cache
+          adb shell -T 'run-as org.saha.ai sh -c "cat > cache/saha-test-candidate.apk"' < "$RUNNER_TEMP/saha-v10.apk"
+          adb shell am instrument -w -r -e mode upgrade-seed org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/upgrade-seed.log"
+          grep -q 'SAHA_UPGRADE_PASS upgrade-seed' "$RUNNER_TEMP/upgrade-seed.log"
+          grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/upgrade-seed.log"
+          adb install -r "$RUNNER_TEMP/saha-v10.apk"
+          adb install -r "$RUNNER_TEMP/saha-v10-test.apk"
+          adb shell am instrument -w -r -e mode upgrade-verify org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/upgrade-verify.log"
+          grep -q 'SAHA_UPGRADE_PASS upgrade-verify' "$RUNNER_TEMP/upgrade-verify.log"
+          grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/upgrade-verify.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Saha-upgrade-test-logs
+          path: |
+            ${{ runner.temp }}/upgrade-*.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -137,6 +137,29 @@ public class SahaSmokeRunner extends Instrumentation {
             // Never execute the synthetic smoke suite on an ordinary user's physical device.
             if(!android.os.Build.FINGERPRINT.contains("generic")&&!android.os.Build.FINGERPRINT.contains("sdk_gphone"))
                 throw new IllegalStateException("This smoke runner requires an Android emulator.");
+            if("upgrade-seed".equals(mode)||"upgrade-verify".equals(mode)){
+                LocalStore local=new LocalStore(target);
+                if("upgrade-seed".equals(mode)){
+                    check(local.save("notes","saha-upgrade-note"),"synthetic note seeded");
+                    check(local.save("shopping","saha-upgrade-shopping"),"synthetic shopping seeded");
+                    check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),"synthetic reminder seeded");
+                    java.io.File candidate=new java.io.File(target.getCacheDir(),"saha-test-candidate.apk");
+                    check(AppUpdater.verifyPackage(target,candidate,10),"same signer and higher version accepted");
+                    check(!AppUpdater.verifyPackage(target,candidate,11),"wrong expected version rejected");
+                    java.io.File bad=new java.io.File(target.getCacheDir(),"saha-test-bad.apk");
+                    try(java.io.FileOutputStream out=new java.io.FileOutputStream(bad)){out.write(new byte[]{1,2,3});}
+                    check(!AppUpdater.verifyPackage(target,bad,10),"invalid APK rejected");
+                }else{
+                    check(local.read("notes").contains("saha-upgrade-note"),"notes retained across APK upgrade");
+                    check(local.read("shopping").contains("saha-upgrade-shopping"),"shopping retained across APK upgrade");
+                    check(new ReminderStore(target).all().stream().anyMatch(r->r.message.equals("saha-upgrade-reminder")),"reminder retained across APK upgrade");
+                    Intent launch=new Intent(Intent.ACTION_MAIN).setClassName(target.getPackageName(),"org.saha.ai.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    first=startActivitySync(launch);waitForIdleSync();final Activity screen=first;
+                    runOnMainSync(()->{check(hasText(screen,"Check for updates"),"update control exists");command(screen,"read notes");check(hasText(screen,"saha-upgrade-note"),"retained note readable in UI");});
+                }
+                result.putString("stream","\nSAHA_UPGRADE_PASS "+mode+" "+checks+" checks\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
             if("llama-fixture".equals(mode)){
                 check(target.getPackageName().endsWith(".llamatrial"),"separate trial package");
                 check(LlamaTrialNative.available(),"JNI native library loaded");
