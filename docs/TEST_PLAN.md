@@ -12,7 +12,8 @@ Use a clean test profile with no private messages. Install the same-signer dev A
 | Tap once, drag, tap again, long press | Listen only on tap; drag does not start recording; tap cancels; long press stops |
 | Select supported English/Kannada voice | On-device speech and offline TTS only; typed command remains if voice unavailable |
 | Say/type note and shopping command | Save exact text and quantity; repeat back; reopen app and recall |
-| Schedule two future reminder times | Both saved, permissions are checked, each fires separately |
+| Schedule two future reminder times, five minutes apart | Both saved with the chosen date; observe actual delivery awake and in forced Doze (may be delayed under Android battery saving) |
+| Schedule tomorrow and an explicit future date | Full dates and times are correct; an invalid date is rejected |
 | Reboot before scheduled time | Pending records restore; past time shows missed when allowed |
 | Read reminders, cancel a distinct time | Matching reminder scheduled at that time is removed; duplicates are not silently removed |
 | Deny notification or exact alarm permission | No false confirmation |
@@ -33,3 +34,7 @@ Use a clean test profile with no private messages. Install the same-signer dev A
 
 ## Automated emulator smoke (GitHub Actions)
 The separate Android emulator smoke workflow builds both application and platform instrumentation APKs, boots a fresh API 35 Google APIs emulator on a standard public-repository runner, and exercises app startup, note saving/readback, disabled AI/WhatsApp states, invalid reminder rejection and note persistence across activity restart. No real user account, app data, cloud AI, microphone recording or external communication is involved. This is a bounded 15-minute CI job; if emulator infrastructure cannot run, report that as a limitation rather than a passed test.
+
+Android [Doze documentation](https://developer.android.com/training/monitoring-device-state/doze-standby#adapt_your_app_to_doze) describes throttling of exact-and-allow-while-idle alarms. Do not silently disable battery optimizations or promise minute-perfect timing.
+
+The next smoke run also schedules a real synthetic alarm on an awake disposable emulator, checks that the notification appears after its target time, verifies the persisted record is removed and checks cancellation. It does not prove five-minute delivery in Doze or reboot recovery.

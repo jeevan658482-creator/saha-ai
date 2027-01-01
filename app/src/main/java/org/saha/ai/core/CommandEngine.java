@@ -16,8 +16,9 @@ public final class CommandEngine {
         default String cancelAt(Instant when){ return "No matching reminder."; }
     }
     private static final String TIME = "\\d{1,2}:\\d{2}(?:\\s*(?:am|pm))?";
+    private static final String DATE = "(?:today|tomorrow|\\d{4}-\\d{2}-\\d{2})";
     private static final Pattern REMIND = Pattern.compile(
-            "^remind me (?:at )?("+TIME+"(?:\\s+and\\s+(?:at )?"+TIME+")*)\\s+(?:to\\s+)?(.+)$",
+            "^remind me (?:(?:on )?("+DATE+")\\s+)?(?:at )?("+TIME+"(?:\\s+and\\s+(?:at )?"+TIME+")*)\\s+(?:to\\s+)?(.+)$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern TIME_PART = Pattern.compile(
             "^(\\d{1,2}):(\\d{2})(?:\\s*(am|pm))?$", Pattern.CASE_INSENSITIVE);
@@ -28,8 +29,8 @@ public final class CommandEngine {
     }
     private final DraftActions drafts;
     private static final Pattern CALENDAR = Pattern.compile(
-        "^calendar (?:event )?(?:at )?(\\d{1,2}:\\d{2})\\s+to\\s+(\\d{1,2}:\\d{2})\\s+(.+)$",Pattern.CASE_INSENSITIVE);
-    private static final Pattern CANCEL = Pattern.compile("^cancel reminder(?: at)? (\\d{1,2}:\\d{2})$",Pattern.CASE_INSENSITIVE);
+        "^calendar (?:event )?(?:(?:on )?("+DATE+")\\s+)?(?:at )?(\\d{1,2}:\\d{2})\\s+to\\s+(\\d{1,2}:\\d{2})\\s+(.+)$",Pattern.CASE_INSENSITIVE);
+    private static final Pattern CANCEL = Pattern.compile("^cancel reminder(?: (?:on )?("+DATE+"))?(?: at)? (\\d{1,2}:\\d{2})$",Pattern.CASE_INSENSITIVE);
     private final Store store;
     private final Reminders reminders;
     private final Clock clock;
@@ -57,7 +58,8 @@ public final class CommandEngine {
         }
         Matcher cancel=CANCEL.matcher(text);
         if(cancel.matches()){
-            Instant when=parseToday24(cancel.group(1));
+            LocalDate date=parseDate(cancel.group(1));
+            Instant when=parseDate24(date,cancel.group(2));
             return when==null?"Invalid or ambiguous time.":reminders.cancelAt(when);
         }
         if(lower.equals("read whatsapp")||lower.equals("whatsapp messages")||lower.equals("ವಾಟ್ಸಾಪ್ ಮೆಸೇಜ್ ಓದು")){
@@ -72,10 +74,11 @@ public final class CommandEngine {
         }
         Matcher calendar=CALENDAR.matcher(text);
         if(calendar.matches()){
-            Instant start=parseToday24(calendar.group(1)),end=parseToday24(calendar.group(2));
+            LocalDate date=parseDate(calendar.group(1));
+            Instant start=parseDate24(date,calendar.group(2)),end=parseDate24(date,calendar.group(3));
             if(start==null||end==null||!start.isAfter(clock.instant())||!end.isAfter(start))
-                return "Use two valid future times today, with end after start.";
-            return drafts!=null && drafts.calendar(calendar.group(3).trim(),start,end)
+                return "Use a valid date and two future times, with end after start.";
+            return drafts!=null && drafts.calendar(calendar.group(4).trim(),start,end)
                 ? "Calendar draft opened. Review and tap Save."
                 : "I could not open the calendar. No event was saved.";
         }
@@ -95,9 +98,11 @@ public final class CommandEngine {
         }
         Matcher m = REMIND.matcher(text);
         if (m.matches()) {
-            String[] parts = m.group(1).split("(?i)\\s+and\\s+(?:at )?");
+            LocalDate date=parseDate(m.group(1));
+            if(date==null) return "That date is invalid. Try tomorrow or YYYY-MM-DD.";
+            String[] parts = m.group(2).split("(?i)\\s+and\\s+(?:at )?");
             if (parts.length > 10) return "Please set at most ten reminders at a time.";
-            String message = m.group(2).trim();
+            String message = m.group(3).trim();
             if (message.toLowerCase(Locale.ROOT).startsWith("and "))
                 return "Please specify each reminder time explicitly.";
             ZonedDateTime now = ZonedDateTime.now(clock);
@@ -112,13 +117,13 @@ public final class CommandEngine {
                         (meridiem != null && (hours < 1 || hours > 12)))
                     return "That time is invalid. Try 16:20 or 4:20 pm.";
                 if (meridiem != null) hours = hours % 12 + (meridiem.equalsIgnoreCase("pm") ? 12 : 0);
-                LocalDateTime local = now.toLocalDate().atTime(hours, minutes);
+                LocalDateTime local = date.atTime(hours, minutes);
                 List<ZoneOffset> offsets = clock.getZone().getRules().getValidOffsets(local);
                 if (offsets.size() != 1) return "That local time is ambiguous or unavailable. Choose another time.";
                 Instant when = local.toInstant(offsets.get(0));
                 if (!when.isAfter(now.toInstant()))
-                    return "That time has passed today. Choose a later time.";
-                times.put(when, local.toLocalTime().toString());
+                    return date.equals(now.toLocalDate()) ? "That time has passed today. Choose a later time." : "That date and time have passed. Choose a future date.";
+                times.put(when, (date.equals(now.toLocalDate()) ? "" : date+" ")+local.toLocalTime());
             }
             List<String> scheduled = new ArrayList<>(), failed = new ArrayList<>();
             for (Map.Entry<Instant,String> time : times.entrySet()) {
@@ -131,11 +136,18 @@ public final class CommandEngine {
         }
         return "I can save a note, read notes, add to a shopping list, or set a reminder. Try a supported command.";
     }
-    private Instant parseToday24(String time){
+    private LocalDate parseDate(String value){
+        LocalDate today=LocalDate.now(clock);
+        if(value==null||value.equalsIgnoreCase("today"))return today;
+        if(value.equalsIgnoreCase("tomorrow"))return today.plusDays(1);
+        try{return LocalDate.parse(value);}catch(DateTimeException e){return null;}
+    }
+    private Instant parseDate24(LocalDate date,String time){
+        if(date==null)return null;
         try{
             LocalTime t=LocalTime.parse(time,java.time.format.DateTimeFormatter.ofPattern("H:mm")
                 .withResolverStyle(java.time.format.ResolverStyle.STRICT));
-            LocalDateTime local=LocalDate.now(clock).atTime(t);
+            LocalDateTime local=date.atTime(t);
             List<ZoneOffset> offsets=clock.getZone().getRules().getValidOffsets(local);
             return offsets.size()==1 ? local.toInstant(offsets.get(0)) : null;
         }catch(DateTimeException e){return null;}

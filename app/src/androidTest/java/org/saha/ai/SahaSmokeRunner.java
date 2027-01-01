@@ -2,6 +2,10 @@ package org.saha.ai;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.app.AlarmManager;
+import android.app.NotificationManager;
+import android.service.notification.StatusBarNotification;
+import java.time.Instant;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -35,6 +39,43 @@ public class SahaSmokeRunner extends Instrumentation {
         check(input!=null&&submit!=null,"typed command controls exist");
         input.setText(value);submit.performClick();
     }
+    private boolean hasNotification(NotificationManager nm,String text){
+        for(StatusBarNotification notification:nm.getActiveNotifications()){
+            CharSequence content=notification.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
+            if(content!=null&&text.contentEquals(content))return true;
+        }
+        return false;
+    }
+    private void verifyAwakeReminder(Context target) throws Exception{
+        NotificationManager nm=target.getSystemService(NotificationManager.class);
+        AlarmManager alarms=target.getSystemService(AlarmManager.class);
+        check(nm.areNotificationsEnabled(),"notification permission granted on disposable emulator");
+        check(alarms.canScheduleExactAlarms(),"exact alarm permission granted on disposable emulator");
+        String label="synthetic-reminder-"+UUID.randomUUID();
+        Instant due=Instant.now().plusSeconds(8);
+        check(ReminderReceiver.schedule(target,label,due),"valid alarm accepted");
+        ReminderStore store=new ReminderStore(target);
+        check(store.all().stream().anyMatch(r->r.message.equals(label)),"scheduled record persisted");
+        check(!hasNotification(nm,label),"no premature notification");
+        long deadline=android.os.SystemClock.elapsedRealtime()+45000;
+        while(android.os.SystemClock.elapsedRealtime()<deadline&&!hasNotification(nm,label))
+            Thread.sleep(300);
+        check(hasNotification(nm,label),"valid alarm actually delivered notification on awake emulator");
+        check(!Instant.now().isBefore(due),"notification observed at or after target");
+        // Receiver removes the record just after posting; wait for that atomic write.
+        long cleanup=android.os.SystemClock.elapsedRealtime()+5000;
+        while(android.os.SystemClock.elapsedRealtime()<cleanup&&store.all().stream().anyMatch(r->r.message.equals(label)))
+            Thread.sleep(100);
+        check(store.all().stream().noneMatch(r->r.message.equals(label)),"delivered record removed");
+        for(StatusBarNotification notification:nm.getActiveNotifications())
+            if(label.contentEquals(String.valueOf(notification.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT))))
+                nm.cancel(notification.getTag(),notification.getId());
+        String cancelled="synthetic-cancel-"+UUID.randomUUID();
+        Instant cancelAt=Instant.ofEpochMilli(System.currentTimeMillis()+30000);
+        check(ReminderReceiver.schedule(target,cancelled,cancelAt),"cancellable alarm accepted");
+        check(ReminderReceiver.actions(target).cancelAt(cancelAt).equals("Reminder cancelled."),"unique future alarm cancelled");
+        check(store.all().stream().noneMatch(r->r.message.equals(cancelled)),"cancelled record removed");
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();
         Activity first=null,second=null;
@@ -58,6 +99,7 @@ public class SahaSmokeRunner extends Instrumentation {
             runOnMainSync(a::finish);waitForIdleSync();first=null;
             second=startActivitySync(launch);waitForIdleSync();final Activity b=second;
             runOnMainSync(()->{command(b,"read notes");check(hasText(b,note),"note persists after activity restart");});
+            verifyAwakeReminder(target);
             result.putString("stream","\nSAHA_SMOKE_PASS "+checks+" checks\n");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable error){

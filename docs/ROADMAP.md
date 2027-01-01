@@ -42,3 +42,9 @@ Implemented: initial native Android source, foreground floating control, determi
 - Explicit read-only view of active WhatsApp notifications after optional Android notification-listener opt-in. No chat-history access, background message storage, or auto-send.
 - 51 Android core checks plus 10 mocked server tests; verified Android APK compile/package/signature. v0.3 GitHub Actions build and APK artifact succeeded. v0.4 CI runs after commit.
 - Real Android smoke testing remains deferred at owner's direction. See TEST_PLAN.md; managed service, actual local model runtime, sync, Zoom and payments remain future decisions. Cloudflare login and website deployment postponed.
+
+
+### Development build 0.5.0
+- Future-date reminders, dated cancellation and calendar drafts accept today, tomorrow and an explicit ISO date. No implicit rollover for elapsed times. Ambiguous/unavailable local times and invalid date batches are rejected.
+- Reminder list shows the full date. Android battery saving can delay alerts, notably a pair scheduled five minutes apart; no guarantee of specific delivery under Doze.
+- Engine evaluation decision: at the planned engine integration stage, offer llama.cpp (recommended), Google LiteRT-LM and MLC LLM. Select the final runtime after real device tests for speed, memory and Kannada answer quality; remove the other two only after the owner confirms. Do not download any model automatically or claim an engine is usable before integration succeeds. Existing optional HTTPS configuration remains separate; no cloud deployment.

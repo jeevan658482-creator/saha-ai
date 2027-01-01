@@ -82,6 +82,27 @@ class CoreTest {
             boolean rejected=false;try{org.saha.ai.core.EndpointPolicy.validate(url);}catch(IllegalArgumentException ex){rejected=true;}
             check(rejected,"reject insecure/invalid endpoint");
         }
+
+        int beforeDates=times.size();
+        check(engine.handle("remind me tomorrow at 4:20 pm and 4:25 pm to meeting").equals("Reminders set for 2027-01-02 16:20, 2027-01-02 16:25."),"tomorrow pair");
+        check(times.get(beforeDates).equals(Instant.parse("2027-01-02T10:50:00Z")),"tomorrow IST date");
+        check(times.get(beforeDates+1).equals(Instant.parse("2027-01-02T10:55:00Z")),"tomorrow five minute pair");
+        check(engine.handle("remind me on 2027-02-03 at 09:15 submit assignment").contains("2027-02-03 09:15"),"explicit date");
+        check(times.get(beforeDates+2).equals(Instant.parse("2027-02-03T03:45:00Z")),"explicit date UTC");
+        int beforeInvalid=times.size();
+        check(engine.handle("remind me on 2027-02-30 at 09:15 invalid").contains("date is invalid"),"reject impossible date");
+        check(engine.handle("remind me on 2026-12-31 at 16:20 passed").contains("passed"),"reject prior date");
+        check(engine.handle("remind me tomorrow at 16:20 and 25:00 invalid").contains("invalid"),"reject partial dated batch");
+        check(times.size()==beforeInvalid,"invalid dated requests schedule nothing");
+        check(e3.handle("cancel reminder on 2027-01-01 at 16:20").contains("cancelled"),"dated cancel exact");
+        check(e3.handle("cancel reminder tomorrow at 16:20").contains("No matching"),"cancel does not select same time today");
+        check(e3.handle("cancel reminder on 2027-02-30 at 16:20").contains("Invalid"),"invalid date cancel");
+        check(e3.handle("calendar event tomorrow 09:00 to 09:30 lecture").contains("tap Save"),"future calendar draft");
+        check(drafts.get(drafts.size()-1).equals("CAL:lecture"),"calendar title retained");
+        check(e3.handle("calendar event on 2027-02-30 09:00 to 09:30 invalid").contains("valid date"),"invalid calendar date");
+        Clock dst=Clock.fixed(Instant.parse("2027-03-13T12:00:00Z"),ZoneId.of("America/New_York"));
+        CommandEngine dstEngine=new CommandEngine(store,(m,t)->{throw new AssertionError("DST gap was scheduled");},dst);
+        check(dstEngine.handle("remind me tomorrow at 02:30 impossible").contains("ambiguous or unavailable"),"reject DST gap");
         System.out.println(testCount+" core checks passed.");
     }
 }

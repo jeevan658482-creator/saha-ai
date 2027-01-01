@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
         TextView title = new TextView(this); title.setText("Saha AI"); title.setTextSize(32);
         root.addView(title);
         TextView info = new TextView(this);
-        info.setText("Your personal assistant • development build\nTap the floating button to speak. Notes stay on this device. Optional AI sends only commands explicitly starting with ask AI.");
+        info.setText("Your personal assistant • development build\nTap the floating button to speak. Notes stay on this device. Android battery saving may delay reminders. Optional AI sends only commands explicitly starting with ask AI.");
         root.addView(info);
         button(root,"1. Allow floating button",() -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName()))));
         button(root,"2. Allow voice & notifications",() -> {

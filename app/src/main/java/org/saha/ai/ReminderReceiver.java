@@ -29,7 +29,7 @@ public class ReminderReceiver extends BroadcastReceiver {
                 rows.sort(java.util.Comparator.comparing(r->r.when));
                 java.util.List<String> out=new java.util.ArrayList<>();
                 for(ReminderStore.Record r:rows)
-                    out.add(r.when.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("MMM d HH:mm"))+" "+r.message);
+                    out.add(r.when.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" "+r.message);
                 return out;
             }
             @Override public String cancelAt(Instant instant){
