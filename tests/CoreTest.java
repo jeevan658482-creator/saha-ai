@@ -215,6 +215,17 @@ class CoreTest {
             try{org.saha.ai.core.MemoryTransfer.open(changed,key,"phone","laptop",0);throw new AssertionError("tampering accepted");}catch(java.security.GeneralSecurityException expected){check(true,"tampering rejected");}
             try{org.saha.ai.core.MemoryTransfer.seal(new org.saha.ai.core.MemoryTransfer.Snapshot(List.of("x".repeat(8193)),List.of()),key,"phone","laptop",3);throw new AssertionError("oversized input accepted");}catch(java.io.IOException expected){check(true,"oversized snapshot rejected");}
         }catch(java.io.IOException|java.security.GeneralSecurityException ex){throw new AssertionError(ex);}
+        var past=List.of(new org.saha.ai.core.ConversationContext.Turn("private prior","prior answer"));
+        var standalone=org.saha.ai.core.ConversationContext.build("new question",past,false);
+        check(standalone.size()==1&&standalone.get(0).text().equals("new question"),"no history by default");
+        var context=org.saha.ai.core.ConversationContext.build("new question",past,true);
+        check(context.size()==3&&context.get(0).role().equals("user")&&context.get(1).role().equals("assistant"),"approved history role order");
+        var many=new java.util.ArrayList<org.saha.ai.core.ConversationContext.Turn>();
+        for(int i=0;i<12;i++)many.add(new org.saha.ai.core.ConversationContext.Turn("q"+i,"a"+i));
+        var bounded=org.saha.ai.core.ConversationContext.build("new question",many,true);
+        check(bounded.size()==9&&bounded.get(0).text().equals("q8"),"at most four recent turns");
+        var huge=org.saha.ai.core.ConversationContext.build("q",List.of(new org.saha.ai.core.ConversationContext.Turn("u","a".repeat(7000))),true);
+        check(huge.size()==1,"oversized historical turn not sent");
         System.out.println(testCount+" core checks passed.");
     }
 }

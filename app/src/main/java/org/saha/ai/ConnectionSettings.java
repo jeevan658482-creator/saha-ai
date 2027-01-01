@@ -22,6 +22,19 @@ final class ConnectionSettings {
     String model(){return prefs.getString("model","");}
     boolean managed(){return prefs.getBoolean("managed",false);}
     boolean isEnabled(){return prefs.getBoolean("enabled",false);}
+    String revision(){return prefs.getString("revision","");}
+    String status(){
+        if(!isEnabled())return "Disconnected";
+        return switch(prefs.getString("last_result","")){
+            case "ok" -> "Last AI request succeeded";
+            case "failed" -> "Last AI request failed";
+            default -> "Configured; not yet tested";
+        };
+    }
+    synchronized void recordResult(String revision,boolean verified){
+        if(isEnabled()&&revision().equals(revision))
+            prefs.edit().putString("last_result",verified?"ok":"failed").commit();
+    }
     private SecretKey key() throws Exception{
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
         java.security.Key stored=ks.getKey(ALIAS,null);
@@ -41,7 +54,8 @@ final class ConnectionSettings {
         return prefs.edit().putString("endpoint",checked).putString("model",model.trim())
             .putString("token",Base64.encodeToString(ciphertext,Base64.NO_WRAP))
             .putString("iv",Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP))
-            .putBoolean("managed",managed).putBoolean("enabled",true).commit();
+            .putBoolean("managed",managed).putBoolean("enabled",true)
+            .putString("revision",java.util.UUID.randomUUID().toString()).remove("last_result").commit();
     }
     synchronized void clear(){prefs.edit().clear().commit();}
     synchronized EngineProvider provider() throws Exception{

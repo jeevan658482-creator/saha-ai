@@ -27,6 +27,8 @@ public class MainActivity extends Activity {
     private String currentChat;
     private TextView chatHistory,connectionStatus,chatTitle;
     private boolean chatBusy;
+    private volatile boolean localChatCancelled;
+    private Boolean localChatLiteRt;
     private final int INK=0xff16332e, MUTED=0xff47675f, ACCENT=0xff316d66;
     private final ExecutorService localTrialWorker=Executors.newSingleThreadExecutor();
     private Future<?> localTask;
@@ -74,14 +76,22 @@ public class MainActivity extends Activity {
         EditText command = new EditText(this); command.setHint("Type a question or command…");
         command.setMaxLines(4);root.addView(command);
         TextView result = text("",15,INK);result.setTextIsSelectable(true);
+        CheckBox shareHistory=new CheckBox(this);shareHistory.setText("Include recent AI turns in this request");shareHistory.setChecked(false);
+        root.addView(shareHistory);
         LinearLayout composer=new LinearLayout(this);composer.setOrientation(LinearLayout.HORIZONTAL);
         navButton(composer,"Run typed command",()-> {
             result.setText("Working…");
             dispatcher.dispatch(command.getText().toString(),result::setText);
         });
-        navButton(composer,"Ask AI",()->askQuestion(command,result));
-        root.addView(composer);root.addView(result);
-        root.addView(text("Ask AI sends only the question you submit to your configured provider. Device commands remain local. Chat history stays on this phone.",13,MUTED));
+        navButton(composer,"Ask AI",()->askQuestion(command,result,shareHistory));
+        root.addView(composer);
+        LinearLayout localControls=new LinearLayout(this);localControls.setOrientation(LinearLayout.HORIZONTAL);
+        navButton(localControls,"Ask local",()->askLocalQuestion(command,result,shareHistory));
+        navButton(localControls,"Stop local AI",()->{
+            if(localChatLiteRt!=null){localChatCancelled=true;cancelTrial(localChatLiteRt);result.setText("Stopping local generation…");}
+        });
+        root.addView(localControls);root.addView(result);
+        root.addView(text("Ask AI sends your question to the configured provider. Previous AI turns are shared only if you check the box for that request. Device commands and memories remain local.",13,MUTED));
         root.addView(text("Device tools and settings",22,INK));
         button(root,"1. Allow floating button",() -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName()))));
         button(root,"2. Allow voice & notifications",() -> {
@@ -144,7 +154,7 @@ public class MainActivity extends Activity {
     private void refreshConnectionStatus(){
         if(connectionStatus==null)return;
         ConnectionSettings c=new ConnectionSettings(this);
-        connectionStatus.setText(c.isEnabled()?"AI provider configured • "+c.model()+" (not verified live)":"Offline tools ready • AI provider not connected");
+        connectionStatus.setText(c.isEnabled()?"AI • "+c.model()+" • "+c.status():"Offline tools ready • AI provider not connected");
     }
     private void refreshChat(){
         if(chatHistory==null)return;
@@ -161,17 +171,56 @@ public class MainActivity extends Activity {
         if(chatBusy){Toast.makeText(this,"Wait for the current AI question.",Toast.LENGTH_SHORT).show();return;}
         String id=chats.newChat();if(!id.isEmpty()){currentChat=id;refreshChat();}
     }
-    private void askQuestion(EditText input,TextView result){
+    private void askQuestion(EditText input,TextView result,CheckBox shareHistory){
         if(chatBusy){result.setText("An AI question is already in progress.");return;}
         String question=input.getText().toString().trim();
         if(question.isEmpty()||question.length()>2000){result.setText("Enter a question of up to 2,000 characters.");return;}
         ConnectionSettings c=new ConnectionSettings(this);
         if(!c.isEnabled()){result.setText("AI is not connected. Use Connections to set a provider. Offline commands still work.");return;}
         String id=currentChat;chatBusy=true;result.setText("Waiting for AI…");
-        dispatcher.askQuestion(question,response->{
-            chatBusy=false;result.setText(response);
+        boolean approved=shareHistory.isChecked();shareHistory.setChecked(false);
+        var past=chats.session(id).turns().stream().map(t->new org.saha.ai.core.ConversationContext.Turn(t.question(),t.answer())).collect(java.util.stream.Collectors.toList());
+        dispatcher.askQuestion(question,past,approved,response->{
+            chatBusy=false;result.setText(response);refreshConnectionStatus();
             if(!chats.append(id,question,response))result.append("\nChat history could not be saved.");
             else if(id.equals(currentChat)){input.setText("");refreshChat();}
+        });
+    }
+    private void askLocalQuestion(EditText input,TextView result,CheckBox shareHistory){
+        if(chatBusy||localTask!=null&&!localTask.isDone()){result.setText("An AI or local model task is already in progress.");return;}
+        LocalEngineCandidate candidate=new LocalEnginePreferences(this).selected();
+        if(candidate==LocalEngineCandidate.MLC_LLM){result.setText("MLC LLM is an evaluation option; no compatible runtime is connected.");return;}
+        boolean liteRt=candidate==LocalEngineCandidate.LITERT_LM;
+        if(!trialAvailable(liteRt)){result.setText(candidate.displayLabel()+" runtime is not available in this APK. No remote provider was contacted.");return;}
+        if(!importedModel(liteRt).isFile()){
+            result.setText("Choose a compatible model file in Connections before running local AI. No model was downloaded.");
+            localTrialDialog(liteRt);return;
+        }
+        String question=input.getText().toString().trim();
+        if(question.isEmpty()||question.length()>2000){result.setText("Enter a question of up to 2,000 characters.");return;}
+        // The local trial runtime is single-turn. Do not silently inject remote conversation context.
+        shareHistory.setChecked(false);
+        String id=currentChat;chatBusy=true;localChatCancelled=false;localChatLiteRt=liteRt;
+        result.setText("Generating on this device with "+candidate.displayLabel()+"…");
+        localTask=localTrialWorker.submit(()->{
+            String output;boolean answered=false;
+            try{
+                if(localChatCancelled)throw new IllegalStateException("Cancelled");
+                output=liteRt?LiteRtTrialRuntime.infer(modelDirectory(true),importedModel(true),getCacheDir(),question)
+                    :LlamaTrialNative.infer(modelDirectory(false),importedModel(false),question);
+                answered=true;
+            }catch(Exception|LinkageError ex){output="Local AI failed. Check the model, available memory and runtime. No remote provider was contacted.";}
+            String reply=output;boolean success=answered;
+            runOnUiThread(()->{
+                if(isDestroyed())return;
+                chatBusy=false;localChatLiteRt=null;
+                if(localChatCancelled){result.setText("Local generation stopped. No remote provider was contacted.");return;}
+                result.setText(reply);
+                if(success){
+                    if(!chats.append(id,question,reply))result.append("\nChat history could not be saved.");
+                    else if(id.equals(currentChat)){input.setText("");refreshChat();}
+                }
+            });
         });
     }
     private void recentChats(){
@@ -205,10 +254,16 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Plugins & integrations").setView(scroll)
             .setNeutralButton("WhatsApp permission",(d,w)->notificationAccessDialog()).setPositiveButton("Close",null).show();
     }
+    private String localModelStatus(boolean liteRt){
+        return !trialAvailable(liteRt)?"Runtime not available":importedModel(liteRt).isFile()?"Runtime present; model imported (quality not verified)":"Runtime present; choose a model file";
+    }
     private void connectionsOverview(){
         ConnectionSettings c=new ConnectionSettings(this);
         LocalEnginePreferences prefs=new LocalEnginePreferences(this);
-        String detail="HTTPS AI • "+(c.isEnabled()?"Configured: "+c.model()+" (live response not verified)":"Disconnected")+"\n\nLocal model candidate • "+prefs.selected().displayLabel()+"\nRuntime: "+(trialAvailable(false)||trialAvailable(true)?"Trial adapter present; imported model required":"Not included in this standard APK")+"\n\nDevice pairing • Not connected\nMemory is local unless explicitly shared in a future supported pairing.";
+        String detail="HTTPS AI • "+(c.isEnabled()?c.model()+" • "+c.status():"Disconnected")+
+            "\n\nLocal model candidate • "+prefs.selected().displayLabel()+
+            "\nllama.cpp: "+localModelStatus(false)+"\nLiteRT-LM: "+localModelStatus(true)+"\nMLC LLM: evaluation only (not connected)"+
+            "\n\nDevice pairing • Not connected\nMemory is local unless explicitly shared in a future supported pairing.";
         TextView content=text(detail,15,INK);ScrollView scroll=new ScrollView(this);scroll.addView(content);
         new AlertDialog.Builder(this).setTitle("Connections").setView(scroll)
             .setPositiveButton("Configure HTTPS AI",(d,w)->connectionDialog()).setNeutralButton("Local engine",(d,w)->localEngineDialog()).setNegativeButton("Close",null).show();
@@ -236,7 +291,7 @@ public class MainActivity extends Activity {
         LocalEngineCandidate[] candidates=LocalEngineCandidate.values();
         int[] selected={prefs.selected().ordinal()};
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
-        TextView info=new TextView(this);info.setText("Choose a candidate to evaluate. Trial selection does not change any active HTTPS connection or download a model. llama.cpp and LiteRT-LM have separate optional trial builds; MLC LLM needs a compatible model/runtime package.");
+        TextView info=new TextView(this);info.setText("Choose a local candidate for Ask local. Selecting does not change the HTTPS provider or download a model. Runtime availability depends on the APK; MLC LLM needs a compatible package.");
         form.addView(info);
         RadioGroup group=new RadioGroup(this);group.setOrientation(RadioGroup.VERTICAL);
         for(LocalEngineCandidate candidate:candidates){
@@ -250,7 +305,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Local AI engine evaluation").setView(form)
             .setPositiveButton("Save trial choice",(d,w)->{
                 boolean saved=prefs.save(candidates[selected[0]]);
-                Toast.makeText(this,saved?"Trial choice saved. Runtime not connected.":"Could not save trial choice.",Toast.LENGTH_LONG).show();
+                Toast.makeText(this,saved?"Local candidate saved. Check runtime and model in Connections.":"Could not save trial choice.",Toast.LENGTH_LONG).show();
             }).setNegativeButton("Cancel",null).show();
     }
     private void localTrialDialog(boolean liteRt){
@@ -362,7 +417,7 @@ public class MainActivity extends Activity {
         ConnectionSettings settings=new ConnectionSettings(this);
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
         TextView warning=new TextView(this);
-        warning.setText("Only explicit ‘ask AI’ questions are sent to this HTTPS provider. No notes or audio history are attached. No provider configured by default.");
+        warning.setText("Only explicit AI requests are sent to this HTTPS provider. You can optionally include recent AI turns for one request. No notes, device actions or audio history are attached. No provider is configured by default.");
         form.addView(warning);
         EditText endpoint=new EditText(this);endpoint.setHint("https://…/v1/chat/completions");endpoint.setText(settings.endpoint());form.addView(endpoint);
         EditText model=new EditText(this);model.setHint("Model identifier");model.setText(settings.model());form.addView(model);

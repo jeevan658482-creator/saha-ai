@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import org.json.*;
 import org.saha.ai.core.EngineProvider;
 import org.saha.ai.core.EndpointPolicy;
+import org.saha.ai.core.ConversationContext;
+import java.util.List;
 
 final class HttpsEngineProvider implements EngineProvider {
     private final URI endpoint;
@@ -17,8 +19,12 @@ final class HttpsEngineProvider implements EngineProvider {
     }
     public Edition edition(){return edition;}
     public String modelName(){return model;}
+    record Reply(String text,boolean verified){}
     public String respond(String question) throws Exception{
-        if(question==null||question.trim().isEmpty()||question.length()>2000)throw new IllegalArgumentException("Question too long or empty.");
+        return respondWithContext(ConversationContext.build(question,List.of(),false)).text();
+    }
+    Reply respondWithContext(List<ConversationContext.Message> messages) throws Exception{
+        if(messages==null||messages.isEmpty()||messages.size()>9)throw new IllegalArgumentException("Invalid messages.");
         HttpsURLConnection conn=(HttpsURLConnection)endpoint.toURL().openConnection();
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(10000);conn.setReadTimeout(30000);
@@ -26,14 +32,16 @@ final class HttpsEngineProvider implements EngineProvider {
         conn.setRequestProperty("Content-Type","application/json");
         if(!token.isEmpty())conn.setRequestProperty("Authorization","Bearer "+token);
         try{
-            JSONObject payload=new JSONObject().put("model",model).put("max_tokens",512).put("stream",false)
-                .put("messages",new JSONArray().put(new JSONObject().put("role","user").put("content",question)));
+            JSONArray turns=new JSONArray();
+            for(ConversationContext.Message message:messages)
+                turns.put(new JSONObject().put("role",message.role()).put("content",message.text()));
+            JSONObject payload=new JSONObject().put("model",model).put("max_tokens",512).put("stream",false).put("messages",turns);
             byte[] bytes=payload.toString().getBytes(StandardCharsets.UTF_8);
             conn.setFixedLengthStreamingMode(bytes.length);
             try(OutputStream out=conn.getOutputStream()){out.write(bytes);}
             int code=conn.getResponseCode();
-            if(code==429)return "AI usage limit reached. Local notes and reminders still work.";
-            if(code!=200)return "AI connection unavailable (HTTP "+code+"). No other provider was used.";
+            if(code==429)return new Reply("AI usage limit reached. Local notes and reminders still work.",false);
+            if(code!=200)return new Reply("AI connection unavailable (HTTP "+code+"). No other provider was used.",false);
             try(InputStream in=conn.getInputStream();ByteArrayOutputStream body=new ByteArrayOutputStream()){
                 byte[] chunk=new byte[4096];int len;
                 while((len=in.read(chunk))!=-1){
@@ -42,7 +50,7 @@ final class HttpsEngineProvider implements EngineProvider {
                 }
                 String answer=new JSONObject(body.toString("UTF-8")).getJSONArray("choices")
                     .getJSONObject(0).getJSONObject("message").getString("content");
-                return answer.trim().isEmpty()?"The AI returned no answer.":answer;
+                return answer.trim().isEmpty()?new Reply("The AI returned no answer.",false):new Reply(answer,true);
             }
         }finally{conn.disconnect();}
     }

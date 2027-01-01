@@ -1,5 +1,7 @@
 plugins { id 'com.android.application' }
 def trialDir = providers.gradleProperty('sahaLlamaNativeDir').orNull
+def standardNativeDir = providers.gradleProperty('sahaStandardLlamaDir').orNull
+if (trialDir != null && standardNativeDir != null) throw new GradleException('Choose one native packaging mode')
 android {
     namespace 'org.saha.ai'
     compileSdk 35
@@ -7,8 +9,8 @@ android {
         applicationId 'org.saha.ai'
         minSdk 26
         targetSdk 35
-        versionCode providers.gradleProperty('sahaVersionCode').orElse('11').get().toInteger()
-        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.0').get()
+        versionCode providers.gradleProperty('sahaVersionCode').orElse('12').get().toInteger()
+        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.1').get()
         testInstrumentationRunner 'org.saha.ai.SahaSmokeRunner'
     }
     if (trialDir != null) {
@@ -19,6 +21,10 @@ android {
         }
         sourceSets.main.jniLibs.srcDir(trialDir)
         sourceSets.main.assets.srcDir(file(trialDir).parentFile.toPath().resolve("licenses").toFile())
+    }
+    if (standardNativeDir != null) {
+        sourceSets.main.jniLibs.srcDir(standardNativeDir)
+        sourceSets.main.assets.srcDir(file(standardNativeDir).parentFile.toPath().resolve('licenses').toFile())
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
