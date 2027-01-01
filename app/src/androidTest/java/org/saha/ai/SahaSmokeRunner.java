@@ -241,6 +241,7 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"AI provider not connected"),"connection status is honest by default");
                 check(hasText(a,"Local AI:"),"local runtime availability shown on dashboard");
                 check(hasText(a,"Start floating assistant"),"overlay start present");
+                check(hasText(a,"Permission status"),"diagnostic entry point present");
                 check(hasText(a,"Workspace"),"workspace overview present");
                 View settingsOption=find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().contains("Local AI engine options"));
                 Button settingsToggle=(Button)find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().equals("Settings & permissions"));

@@ -17,6 +17,7 @@ import org.saha.ai.core.EngineBenchmark;
 import org.saha.ai.core.LocalJobs;
 import org.saha.ai.core.EndpointPolicy;
 import org.saha.ai.core.ReminderInput;
+import org.saha.ai.core.CapabilityStatus;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.io.File;
 import java.io.InputStream;
@@ -122,6 +123,7 @@ public class MainActivity extends Activity {
         voiceCard.addView(text("Tap the floating button to speak. Permissions stay under your control.",13,MUTED));
         LinearLayout advanced=card(root);
         advanced.setVisibility(View.GONE);
+        button(voiceCard,"Permission status",this::permissionStatusDialog);
         button(voiceCard,"Settings & permissions",()->{
             boolean show=advanced.getVisibility()!=View.VISIBLE;
             advanced.setVisibility(show?View.VISIBLE:View.GONE);
@@ -557,6 +559,32 @@ public class MainActivity extends Activity {
                 prefs.set(tags[w]);d.dismiss();
                 Toast.makeText(this,"Language saved. Restart floating assistant to apply.",Toast.LENGTH_LONG).show();
             }).setNegativeButton("Cancel",null).show();
+    }
+    private CapabilityStatus permissionStatus(){
+        ReminderReceiver.ensureChannel(this);
+        android.app.NotificationManager notifications=getSystemService(android.app.NotificationManager.class);
+        android.app.AlarmManager alarm=getSystemService(android.app.AlarmManager.class);
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        boolean speech=false;
+        if(Build.VERSION.SDK_INT>=31)try{speech=android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this);}catch(RuntimeException ignored){}
+        boolean channel=notifications.getNotificationChannel(ReminderReceiver.CHANNEL)!=null&&notifications.getNotificationChannel(ReminderReceiver.CHANNEL).getImportance()!=android.app.NotificationManager.IMPORTANCE_NONE;
+        return new CapabilityStatus(Settings.canDrawOverlays(this),checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED,
+            notifications.areNotificationsEnabled(),channel,Build.VERSION.SDK_INT<31||alarm.canScheduleExactAlarms(),speech,power.isIgnoringBatteryOptimizations(getPackageName()));
+    }
+    private void permissionStatusDialog(){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+        panel.addView(text(permissionStatus().report(),14,INK));
+        button(panel,"Open app permissions",()->openSystemSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
+        button(panel,"Open floating overlay settings",()->openSystemSettings(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
+        button(panel,"Open notification settings",()->openSystemSettings(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName())));
+        if(Build.VERSION.SDK_INT>=31)button(panel,"Open exact alarm settings",()->openSystemSettings(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName()))));
+        button(panel,"Open battery settings",()->openSystemSettings(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle("Permission and reliability status").setView(scroll)
+            .setNeutralButton("Refresh",(d,w)->permissionStatusDialog()).setPositiveButton("Close",null).show();
+    }
+    private void openSystemSettings(Intent intent){
+        try{startActivity(intent);}catch(ActivityNotFoundException|SecurityException ex){Toast.makeText(this,"This settings screen is not available on your device.",Toast.LENGTH_LONG).show();}
     }
     private void notificationAccessDialog(){
         new AlertDialog.Builder(this).setTitle("Optional WhatsApp notification access")

@@ -53,6 +53,15 @@ class CoreTest {
             nextJob.get(3,java.util.concurrent.TimeUnit.SECONDS);
             check(!org.saha.ai.core.LocalJobs.busy(),"next owner can start after completion");
         }catch(Exception e){throw new AssertionError(e);}finally{jobRelease.countDown();worker.shutdownNow();}
+        var ready=new org.saha.ai.core.CapabilityStatus(true,true,true,true,true,true,false);
+        check(ready.floatingReady()&&ready.voiceReady()&&ready.remindersReady(),"permission readiness independent of battery exemption");
+        check(ready.report().contains("not proof"),"readiness not delivery guarantee");
+        var missingSpeech=new org.saha.ai.core.CapabilityStatus(true,true,true,true,true,false,true);
+        check(missingSpeech.floatingReady()&&!missingSpeech.voiceReady()&&missingSpeech.remindersReady(),"typed and reminders work without speech prerequisite");
+        var blockedChannel=new org.saha.ai.core.CapabilityStatus(true,true,true,false,true,true,true);
+        check(!blockedChannel.remindersReady(),"blocked channel cannot claim reminder readiness");
+        var blockedOverlay=new org.saha.ai.core.CapabilityStatus(false,true,true,true,true,true,true);
+        check(!blockedOverlay.floatingReady()&&!blockedOverlay.voiceReady(),"missing overlay permission not reported ready");
         Map<String,List<String>> items=new HashMap<>();
         List<Instant> times=new ArrayList<>();
         CommandEngine.Store store=new CommandEngine.Store(){
