@@ -31,11 +31,19 @@ jobs:
           set -euo pipefail
           test -e /dev/kvm || { echo "KVM unavailable on this runner"; exit 1; }
           sudo chmod a+rw /dev/kvm
-          sdkmanager --install "system-images;android-35;google_apis;x86_64" "emulator" "platform-tools"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$MANAGER" ]]; then
+            MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -1)"
+          fi
+          test -x "$MANAGER" || { echo "Android SDK manager not found"; exit 1; }
+          TOOLS="$(dirname "$MANAGER")"
+          "$MANAGER" --sdk_root="$SDK" --install "system-images;android-35;google_apis;x86_64" "emulator" "platform-tools"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/saha-avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo "no" | avdmanager create avd --force --name saha-smoke --package "system-images;android-35;google_apis;x86_64"
-          nohup emulator -avd saha-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/saha-emulator.log" 2>&1 &
+          echo "no" | "$TOOLS/avdmanager" create avd --force --name saha-smoke --package "system-images;android-35;google_apis;x86_64"
+          nohup "$SDK/emulator/emulator" -avd saha-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/saha-emulator.log" 2>&1 &
           timeout 360 adb wait-for-device
           timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 3; done'
           adb shell input keyevent 82
