@@ -73,7 +73,7 @@ public final class CommandEngine {
         }
         String lower = text.toLowerCase(Locale.ROOT);
         if(lower.equals("help")||lower.equals("commands")||lower.equals("ಸಹಾಯ"))
-            return "Try: note buy milk; shopping list; read notes; remind me tomorrow at 16:20 to meeting; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; search web <query>; search maps <place>; dial <number>; draft email subject | message; draft SMS <message>; ask AI a question (only when connected).";
+            return "Try: note buy milk; shopping list; read notes; remind me tomorrow at 16:20 to meeting; remind me tomorrow at 18:00 to read shopping list; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; search web <query>; search maps <place>; dial <number>; draft email subject | message; draft SMS <message>; ask AI a question (only when connected).";
         if (lower.equals("read notes") || lower.equals("what did i note") ||
                 lower.equals("ನೋಟ್ ಓದು") || lower.equals("ನಾನು ಏನು ಹೇಳಿದ್ದೆ") || lower.equals("ನೋಟ್ ಹೇಳು")) return read("notes");
         if (lower.equals("shopping list") || lower.equals("read shopping list") ||
@@ -184,12 +184,27 @@ public final class CommandEngine {
                     return date.equals(now.toLocalDate()) ? "That time has passed today. Choose a later time." : "That date and time have passed. Choose a future date.";
                 times.put(when, (date.equals(now.toLocalDate()) ? "" : date+" ")+local.toLocalTime());
             }
+            boolean listReminder=Set.of("shopping list","my shopping list","read shopping list","read my shopping list","show shopping list","ತರಕಾರಿ ಪಟ್ಟಿ","ತರಕಾರಿ ಲಿಸ್ಟ್").contains(message.toLowerCase(Locale.ROOT));
+            if(listReminder){
+                // An explicitly requested snapshot with every quantity, not a silent truncation.
+                // Later edits do not change the reminder. No notes or unrelated memory included.
+                List<String> saved=store.read("shopping");
+                if(saved.isEmpty())return "Your shopping list is empty. Add items before setting its reminder.";
+                StringBuilder snapshot=new StringBuilder("Shopping list (saved at scheduling time):");
+                for(String item:saved){
+                    if(item==null||item.isBlank())return "The shopping list contains an invalid item. Check Memories first.";
+                    if(snapshot.length()+item.length()+3>2000)return "The shopping list is too long for one reminder. Shorten it first; no reminder was set.";
+                    snapshot.append("\n• ").append(item);
+                }
+                message=snapshot.toString();
+            }
             List<String> scheduled = new ArrayList<>(), failed = new ArrayList<>();
             for (Map.Entry<Instant,String> time : times.entrySet()) {
                 (reminders.schedule(message, time.getKey()) ? scheduled : failed).add(time.getValue());
             }
             if (scheduled.isEmpty()) return "I could not set the reminder. Check notification and exact alarm permission.";
             String result = (scheduled.size()==1 ? "Reminder set for " : "Reminders set for ")+String.join(", ",scheduled)+".";
+            if(listReminder) result += " I saved a snapshot of your current list with quantities. Later list edits will not change it.";
             if (!failed.isEmpty()) result += " Not set: "+String.join(", ",failed)+". Check permissions.";
             return result;
         }

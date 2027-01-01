@@ -88,3 +88,7 @@ Recent chats → Search chats searches saved titles, questions and replies local
 
 ### Stop an online request
 The composer has a Stop online AI request action. It cancels local waiting, requests transport shutdown off the UI thread, and prevents a late reply from being saved or spoken. A request already transmitted may still be processed by the configured provider; stopping does not promise remote cancellation or deletion. Floating-service Stop also cancels its pending online request.
+
+
+### Shopping-list reminders with quantities
+Say or type “remind me tomorrow at 18:00 to read shopping list” (or use multiple explicit times). Saha saves the current shopping entries, including the quantities you dictated, into the reminder message. Empty or overly long lists are rejected instead of creating incomplete reminders. The snapshot is local, appears in an expandable private notification, and is not changed by later edits. No automatic read-aloud or notification exposure on a locked screen is promised; review your Android lock-screen and reminder permissions.

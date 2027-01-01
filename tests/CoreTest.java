@@ -425,6 +425,24 @@ class CoreTest {
         var completeRequest=new org.saha.ai.core.RequestCancellation();
         check(completeRequest.attach(abortCount::incrementAndGet),"completion abort attached");
         completeRequest.detach();check(completeRequest.cancel()==null&&abortCount.get()==1,"completed connection not aborted again");
+        Map<String,List<String>> listData=new HashMap<>();
+        var savedReminders=new ArrayList<String>();
+        CommandEngine shoppingReminders=new CommandEngine(new CommandEngine.Store(){
+            public boolean save(String c,String v){listData.computeIfAbsent(c,k->new ArrayList<>()).add(v);return true;}
+            public List<String> read(String c){return listData.getOrDefault(c,List.of());}
+        },(m,t)->{savedReminders.add(m);return true;},clock);
+        check(shoppingReminders.handle("remind me tomorrow at 18:00 to read shopping list").contains("empty")&&savedReminders.isEmpty(),"empty list reminder not scheduled");
+        shoppingReminders.handle("shopping carrot 1 kg");shoppingReminders.handle("shopping tomato 2 kg");shoppingReminders.handle("note private unrelated note");
+        check(shoppingReminders.handle("remind me tomorrow at 18:00 and 18:05 to read shopping list").contains("snapshot")&&savedReminders.size()==2,"explicit multi-time shopping-list snapshot");
+        check(savedReminders.get(0).contains("carrot 1 kg")&&savedReminders.get(0).contains("tomato 2 kg")&&!savedReminders.get(0).contains("private unrelated note"),"exact quantities, no unrelated memory");
+        check(savedReminders.get(0).equals(savedReminders.get(1)),"each reminder has same snapshot");
+        shoppingReminders.handle("shopping potato 3 kg");
+        check(!savedReminders.get(0).contains("potato"),"existing reminder unaffected by later edits");
+        check(shoppingReminders.handle("ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೮:೨೦ಕ್ಕೆ ತರಕಾರಿ ಪಟ್ಟಿ").contains("snapshot")&&savedReminders.get(2).contains("potato 3 kg"),"Kannada list reminder takes new snapshot");
+        int before=savedReminders.size();
+        shoppingReminders.handle("shopping "+"x".repeat(1980));
+        check(shoppingReminders.handle("remind me tomorrow at 19:00 to read shopping list").contains("too long")&&savedReminders.size()==before,"oversized list rejected without partial schedule");
+        check(shoppingReminders.handle("remind me tomorrow at 19:00 to buy milk").contains("Reminder set")&&savedReminders.get(before).equals("buy milk"),"ordinary reminder unchanged");
         System.out.println(testCount+" core checks passed.");
     }
 }

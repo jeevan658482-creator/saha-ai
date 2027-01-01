@@ -97,7 +97,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         Notification n=new Notification.Builder(context,CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(missed?"Missed Saha reminder":"Saha reminder")
-            .setContentText(record.message).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setContentText(record.message).setStyle(new Notification.BigTextStyle().bigText(record.message)).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true).build();
         nm.notify(record.id,1,n);
         store.remove(record.id);
