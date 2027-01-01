@@ -1,0 +1,97 @@
+name: Signed Android release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish validated version to GitHub Releases (otherwise candidate artifacts only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Verify source and tests
+        run: |
+          bash tests/run.sh
+          node --test server/test/*.test.mjs
+          gradle :app:assembleRelease
+      - name: Read version from source
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          CODE="$(sed -n "s/.*sahaVersionCode').orElse('\([0-9]*\)').*/\1/p" app/build.gradle)"
+          VERSION="$(sed -n "s/.*sahaVersionName').orElse('\([0-9.]*\)').*/\1/p" app/build.gradle)"
+          [[ "$CODE" =~ ^[0-9]+$ && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Check signing continuity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.metadata.outputs.code }}
+        run: |
+          set -euo pipefail
+          # An absent first release is allowed; other errors fail closed.
+          response="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" 2>&1)" || {
+            if grep -q 'HTTP 404' <<< "$response"; then exit 0; else echo "Cannot verify prior release"; exit 1; fi
+          }
+          tag="$(jq -r .tag_name <<< "$response")"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir "$RUNNER_TEMP/previous-saha"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern saha-update.json --dir "$RUNNER_TEMP/previous-saha"
+          old="$(jq -er '.versionCode' "$RUNNER_TEMP/previous-saha/saha-update.json")"
+          fp="$(jq -er '.signerSha256' "$RUNNER_TEMP/previous-saha/saha-update.json")"
+          [[ "$fp" =~ ^[a-f0-9]{64}$ && "$old" =~ ^[0-9]+$ && "$CODE" -gt "$old" ]]
+          echo "SAHA_PRIOR_CERT_SHA256=$fp" >> "$GITHUB_ENV"
+      - name: Install pinned signing dependency
+        run: python3 -m pip install cryptography==50.0.0
+      - name: Sign and verify with protected project identity
+        env:
+          SAHA_RELEASE_SEED: ${{ secrets.SAHA_RELEASE_SEED }}
+          CODE: ${{ steps.metadata.outputs.code }}
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release_sign.py --self-test
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SIGNER="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -x "$SIGNER"
+          python3 scripts/release_sign.py app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/saha-release" "$SIGNER" "$VERSION" "$CODE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Saha-AI-signed-release
+          path: ${{ runner.temp }}/saha-release/*
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Saha-AI-signed-release
+          path: release
+      - name: Publish explicitly approved release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(jq -er '.versionName' release/saha-update.json)"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Saha AI $VERSION" --notes "Signed Android update. Installation remains under your control." release/Saha-AI.apk release/saha-update.json
