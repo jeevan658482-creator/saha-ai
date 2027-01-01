@@ -227,6 +227,7 @@ public class SahaSmokeRunner extends Instrumentation {
                 android.widget.CheckBox consent=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent AI turns in this request"));
                 check(consent!=null&&!consent.isChecked(),"history consent unchecked by default");
                 check(hasText(a,"AI provider not connected"),"connection status is honest by default");
+                check(hasText(a,"Local AI:"),"local runtime availability shown on dashboard");
                 check(hasText(a,"Start floating assistant"),"overlay start present");
                 check(hasText(a,"Workspace"),"workspace overview present");
                 View settingsOption=find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().contains("Local AI engine options"));
@@ -302,6 +303,14 @@ public class SahaSmokeRunner extends Instrumentation {
             check(memory.read("shopping").contains("synthetic-merge-shopping"),"shopping merged");
             check(memory.merge(unlocked),"repeat import safe");
             check(java.util.Collections.frequency(memory.read("notes"),"synthetic-merge-note")==1,"repeated import does not duplicate");
+            var reviewedNotes=memory.read("notes");
+            int noteIndex=reviewedNotes.indexOf("synthetic-merge-note");
+            check(memory.changeEntry("notes",reviewedNotes,noteIndex,"synthetic-edited-note"),"selected memory edit persisted");
+            check(!memory.changeEntry("notes",reviewedNotes,noteIndex,null),"stale memory edit rejected");
+            check(memory.read("notes").contains("synthetic-edited-note")&&memory.read("notes").containsAll(before.notes()),"edit preserves unrelated notes");
+            var purchases=memory.read("shopping");
+            check(memory.changeEntry("shopping",purchases,purchases.indexOf("synthetic-merge-shopping"),null),"purchase removes one selected entry");
+            check(!memory.read("shopping").contains("synthetic-merge-shopping")&&memory.read("shopping").containsAll(before.shopping()),"purchase preserves other shopping");
             verifyAwakeReminder(target);
             verifyOverlay(target,b);
             runOnMainSync(()->{command(b,"Hi Saha, open app no-such-synthetic-app");check(hasText(b,"No installed launchable app"),"missing app reports failure");});

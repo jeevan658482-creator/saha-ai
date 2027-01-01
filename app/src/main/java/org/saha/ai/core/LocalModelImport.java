@@ -10,11 +10,20 @@ public final class LocalModelImport {
     private static final byte[] MAGIC={'G','G','U','F'};
     private static final byte[] LITERT_MAGIC={'L','I','T','E','R','T','L','M'};
     private LocalModelImport(){}
-    public static long copyGguf(InputStream source, File privateDir,long maxBytes) throws IOException{
+    public static synchronized long copyGguf(InputStream source, File privateDir,long maxBytes) throws IOException{
         return copy(source,privateDir,maxBytes,MAGIC,"chosen-model.gguf");
     }
-    public static long copyLiteRt(InputStream source, File privateDir,long maxBytes) throws IOException{
+    public static synchronized long copyLiteRt(InputStream source, File privateDir,long maxBytes) throws IOException{
         return copy(source,privateDir,maxBytes,LITERT_MAGIC,"chosen-model.litertlm");
+    }
+    /** Removes only the previously reviewed private imported copy; never the selected source document. */
+    public static synchronized boolean remove(File privateDir, boolean liteRt,long expectedBytes,long expectedModified) throws IOException{
+        if(privateDir==null||expectedBytes<=0||expectedModified<=0)return false;
+        Path path=privateDir.getCanonicalFile().toPath().resolve(liteRt?"chosen-model.litertlm":"chosen-model.gguf");
+        if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))return false;
+        var attrs=Files.readAttributes(path,java.nio.file.attribute.BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
+        if(attrs.size()!=expectedBytes||attrs.lastModifiedTime().toMillis()!=expectedModified)return false;
+        return Files.deleteIfExists(path);
     }
     private static long copy(InputStream source,File privateDir,long maxBytes,byte[] magic,String filename) throws IOException{
         if(source==null||privateDir==null||maxBytes<magic.length||maxBytes>MAX_BYTES)throw new IllegalArgumentException("Invalid import parameters.");

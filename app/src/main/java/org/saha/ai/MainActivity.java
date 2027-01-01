@@ -214,7 +214,9 @@ public class MainActivity extends Activity {
     private void refreshConnectionStatus(){
         if(connectionStatus==null)return;
         ConnectionSettings c=new ConnectionSettings(this);
-        connectionStatus.setText(c.isEnabled()?"AI • "+c.model()+" • "+c.status():"Offline tools ready • AI provider not connected");
+        LocalEngineCandidate selected=new LocalEnginePreferences(this).selected();
+        String local=selected==LocalEngineCandidate.MLC_LLM?"MLC evaluation only":selected.displayLabel()+" • "+localModelStatus(selected==LocalEngineCandidate.LITERT_LM);
+        connectionStatus.setText((c.isEnabled()?"AI • "+c.model()+" • "+c.status():"Offline tools ready • AI provider not connected")+"\nLocal AI: "+local);
     }
     private void refreshChat(){
         if(chatMessages==null)return;
@@ -305,7 +307,53 @@ public class MainActivity extends Activity {
         TextView content=text("Notes\n"+(notes.isBlank()?"No notes":notes)+"\n\nShopping\n"+(shopping.isBlank()?"Empty list":shopping)+"\n\nReminders\n"+reminders,16,INK);
         ScrollView scroll=new ScrollView(this);scroll.addView(content);
         new AlertDialog.Builder(this).setTitle("Memories on this device").setView(scroll)
-            .setNeutralButton("Transfer / backup",(d,w)->backupMenu()).setPositiveButton("Close",null).show();
+            .setNeutralButton("Transfer / backup",(d,w)->backupMenu())
+            .setNegativeButton("Manage items",(d,w)->manageMemoryCategory()).setPositiveButton("Close",null).show();
+    }
+    private void manageMemoryCategory(){
+        new AlertDialog.Builder(this).setTitle("Manage private memory")
+            .setItems(new String[]{"Notes","Shopping list"},(d,w)->manageMemory(w==0?"notes":"shopping"))
+            .setNegativeButton("Close",null).show();
+    }
+    private void manageMemory(String category){
+        LocalStore store=new LocalStore(this);
+        java.util.List<String> snapshot=java.util.List.copyOf(store.read(category));
+        boolean shopping=category.equals("shopping");
+        if(snapshot.isEmpty()){
+            new AlertDialog.Builder(this).setTitle(shopping?"Shopping list":"Notes")
+                .setMessage("Nothing saved in this list. Use a note or shopping command to add an item.")
+                .setPositiveButton("Close",null).show();return;
+        }
+        String[] labels=new String[snapshot.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=(i+1)+". "+snapshot.get(i);
+        new AlertDialog.Builder(this).setTitle(shopping?"Manage shopping list":"Manage notes")
+            .setItems(labels,(d,w)->editMemoryItem(category,snapshot,w)).setNegativeButton("Close",null).show();
+    }
+    private void editMemoryItem(String category,java.util.List<String> snapshot,int index){
+        boolean shopping=category.equals("shopping");
+        new AlertDialog.Builder(this).setTitle(shopping?"Shopping item":"Note")
+            .setMessage(snapshot.get(index))
+            .setPositiveButton("Edit",(d,w)->{
+                EditText edit=new EditText(this);edit.setText(snapshot.get(index));edit.setMaxLines(5);
+                AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Edit saved item").setView(edit)
+                    .setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+                dialog.setOnShowListener(x->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                    String value=edit.getText().toString().trim();
+                    if(value.isEmpty()||value.length()>2000){edit.setError("Enter 1–2,000 characters");return;}
+                    dialog.dismiss();applyMemoryEdit(category,snapshot,index,value);
+                }));dialog.show();
+            })
+            .setNeutralButton(shopping?"Mark bought":"Delete",(d,w)->new AlertDialog.Builder(this)
+                .setTitle(shopping?"Mark item bought?":"Delete this note?")
+                .setMessage(shopping?"Remove this purchased item from the shopping list?":"Remove only this saved note?")
+                .setPositiveButton(shopping?"Mark bought":"Delete",(x,y)->applyMemoryEdit(category,snapshot,index,null))
+                .setNegativeButton("Cancel",null).show())
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void applyMemoryEdit(String category,java.util.List<String> snapshot,int index,String replacement){
+        boolean changed=new LocalStore(this).changeEntry(category,snapshot,index,replacement);
+        Toast.makeText(this,changed?(replacement==null?"Item removed.":"Item updated."):"The list changed or could not be saved. Review the latest list.",Toast.LENGTH_LONG).show();
+        refreshSummary();manageMemory(category);
     }
     private boolean installed(String pkg){
         try{getPackageManager().getPackageInfo(pkg,0);return true;}catch(PackageManager.NameNotFoundException e){return false;}
@@ -439,8 +487,10 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Cancel",null).show();
     }
     private String localModelStatus(boolean liteRt){
-        return !trialAvailable(liteRt)?"Runtime not available":importedModel(liteRt).isFile()?"Runtime present; model imported (quality not verified)":"Runtime present; choose a model file";
+        File model=importedModel(liteRt);
+        return !trialAvailable(liteRt)?"Runtime not available":model.isFile()?"Imported "+modelSize(model.length())+"; quality not verified":"Runtime present; choose a model file";
     }
+    private static String modelSize(long bytes){return String.format(java.util.Locale.ROOT,"%.1f MB",bytes/1_000_000.0);}
     private void connectionsOverview(){
         ConnectionSettings c=new ConnectionSettings(this);
         LocalEnginePreferences prefs=new LocalEnginePreferences(this);
@@ -450,7 +500,7 @@ public class MainActivity extends Activity {
             "\n\nDevice pairing • Not connected\nEncrypted transfer is available in Memories. Live account sync is not connected.";
         TextView content=text(detail,15,INK);ScrollView scroll=new ScrollView(this);scroll.addView(content);
         new AlertDialog.Builder(this).setTitle("Connections").setView(scroll)
-            .setPositiveButton("Configure HTTPS AI",(d,w)->connectionDialog()).setNeutralButton("Local engine",(d,w)->localEngineDialog()).setNegativeButton("Close",null).show();
+            .setPositiveButton("Configure HTTPS AI",(d,w)->connectionDialog()).setNeutralButton("Local engine",(d,w)->localEngineMenu()).setNegativeButton("Close",null).show();
     }
     private void voiceDialog(){
         VoiceSettings prefs=new VoiceSettings(this);
@@ -470,6 +520,12 @@ public class MainActivity extends Activity {
             .setPositiveButton("Open Android settings",(d,w)->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
             .setNegativeButton("Cancel",null).show();
     }
+    private void localEngineMenu(){
+        new AlertDialog.Builder(this).setTitle("Local AI")
+            .setItems(new String[]{"Choose engine","Manage llama.cpp model","Manage LiteRT-LM model","Compare quality"},(d,w)->{
+                if(w==0)localEngineDialog();else if(w==1)localTrialDialog(false);else if(w==2)localTrialDialog(true);else benchmarkChoice();
+            }).setNegativeButton("Close",null).show();
+    }
     private void localEngineDialog(){
         LocalEnginePreferences prefs=new LocalEnginePreferences(this);
         LocalEngineCandidate[] candidates=LocalEngineCandidate.values();
@@ -488,7 +544,7 @@ public class MainActivity extends Activity {
         form.addView(group);
         new AlertDialog.Builder(this).setTitle("Local AI engine evaluation").setView(form)
             .setPositiveButton("Save trial choice",(d,w)->{
-                boolean saved=prefs.save(candidates[selected[0]]);
+                boolean saved=prefs.save(candidates[selected[0]]);refreshConnectionStatus();
                 Toast.makeText(this,saved?"Local candidate saved. Check runtime and model in Connections.":"Could not save trial choice.",Toast.LENGTH_LONG).show();
             }).setNegativeButton("Cancel",null).show();
     }
@@ -499,9 +555,9 @@ public class MainActivity extends Activity {
                 .setMessage("This APK does not contain the "+engineName+" adapter. Use its separate trial APK when available. No model has been downloaded.")
                 .setPositiveButton("Close",null).show();return;
         }
-        boolean hasModel=importedModel(liteRt).isFile();
+        File imported=importedModel(liteRt);boolean hasModel=imported.isFile();
         new AlertDialog.Builder(this).setTitle("Local "+engineName+" trial")
-            .setMessage((hasModel?"A private model is imported.":"No model imported yet.")+
+            .setMessage((hasModel?"A private model is imported ("+modelSize(imported.length())+").":"No model imported yet.")+
                 "\nChoose a compatible, licensed "+format+" file you already have. Up to 2 GB; loading can still exceed phone memory. All inference in this trial is local; nothing is sent to HTTPS.")
             .setPositiveButton(hasModel?"Replace model":"Choose model",(d,w)->{
                 if(localTask!=null&&!localTask.isDone()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
@@ -509,8 +565,26 @@ public class MainActivity extends Activity {
                 Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 try{startActivityForResult(i,liteRt?PICK_LITERT:PICK_GGUF);}catch(ActivityNotFoundException e){Toast.makeText(this,"File picker unavailable.",Toast.LENGTH_LONG).show();}
             })
-            .setNeutralButton(hasModel?"Run local question":"Close",(d,w)->{if(hasModel)localQuestionDialog(liteRt);})
+            .setNeutralButton(hasModel?"Manage imported model":"Close",(d,w)->{if(hasModel)manageImportedModel(liteRt);})
             .setNegativeButton("Cancel",null).show();
+    }
+    private void manageImportedModel(boolean liteRt){
+        File model=importedModel(liteRt);long bytes=model.length(),modified=model.lastModified();
+        if(!model.isFile()){Toast.makeText(this,"No model imported.",Toast.LENGTH_SHORT).show();return;}
+        new AlertDialog.Builder(this).setTitle("Imported model • "+modelSize(bytes))
+            .setItems(new String[]{"Run local question","Remove private model copy"},(d,w)->{
+                if(w==0){localQuestionDialog(liteRt);return;}
+                new AlertDialog.Builder(this).setTitle("Remove imported model?")
+                    .setMessage("This removes only Saha's private copy. Your original file, notes and chats stay unchanged. No download will start.")
+                    .setPositiveButton("Remove",(x,y)->{
+                        if(localTask!=null&&!localTask.isDone()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
+                        localTask=localTrialWorker.submit(()->{
+                            boolean removed;try{removed=LocalModelImport.remove(modelDirectory(liteRt),liteRt,bytes,modified);}catch(Exception e){removed=false;}
+                            final boolean ok=removed;
+                            runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()){refreshConnectionStatus();Toast.makeText(this,ok?"Imported copy removed.":"Model changed or could not be removed.",Toast.LENGTH_LONG).show();}});
+                        });
+                    }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton("Close",null).show();
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
@@ -528,9 +602,9 @@ public class MainActivity extends Activity {
             try(InputStream stream=getContentResolver().openInputStream(uri)){
                 long size=liteRt?LocalModelImport.copyLiteRt(stream,modelDirectory(true),LocalModelImport.MAX_BYTES)
                     :LocalModelImport.copyGguf(stream,modelDirectory(false),LocalModelImport.MAX_BYTES);
-                message="Model imported ("+(size/1024/1024)+" MB). Open the appropriate trial to run a local question.";
+                message="Model imported ("+modelSize(size)+"). Open the appropriate trial to run a local question.";
             }catch(Exception e){message="Could not import model. Existing model was not replaced.";}
-            final String result=message;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,result,Toast.LENGTH_LONG).show();});
+            final String result=message;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){refreshConnectionStatus();Toast.makeText(this,result,Toast.LENGTH_LONG).show();}});
         });
     }
     private void localQuestionDialog(boolean liteRt){

@@ -6,6 +6,7 @@ import org.json.JSONArray;
 import java.util.*;
 import org.saha.ai.core.CommandEngine;
 import org.saha.ai.core.MemoryTransfer;
+import org.saha.ai.core.MemoryEntries;
 
 final class LocalStore implements CommandEngine.Store {
     private static final Object LOCK=new Object();
@@ -18,6 +19,14 @@ final class LocalStore implements CommandEngine.Store {
                 arr.put(value);
                 return prefs.edit().putString(category, arr.toString()).commit();
             } catch (Exception e) { return false; }
+        }
+    }
+    boolean changeEntry(String category,List<String> expected,int index,String replacement){
+        synchronized(LOCK){
+            try{
+                var changed=MemoryEntries.change(category,readChecked(category),expected,index,replacement);
+                return changed.isPresent()&&prefs.edit().putString(category,new JSONArray(changed.get()).toString()).commit();
+            }catch(Exception e){return false;}
         }
     }
     boolean clearNotesAndShopping(){synchronized(LOCK){return prefs.edit().remove("notes").remove("shopping").commit();}}
