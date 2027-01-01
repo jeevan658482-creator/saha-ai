@@ -2,7 +2,7 @@ name: llama.cpp Android native trial compile
 on:
   push:
     branches: [main]
-    paths: ['native/llama/**', '.github/workflows/llama-native-trial.yml']
+    paths: ['native/llama/**', 'app/src/**', 'app/build.gradle', '.github/workflows/llama-native-trial.yml']
   workflow_dispatch:
 permissions:
   contents: read

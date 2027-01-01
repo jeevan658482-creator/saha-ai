@@ -158,6 +158,8 @@ public class SahaSmokeRunner extends Instrumentation {
                 command(a,"ask ai synthetic question");check(hasText(a,"AI is not connected"),"AI disabled by default");
                 command(a,"read whatsapp");check(hasText(a,"not enabled"),"WhatsApp access disabled by default");
                 command(a,"remind me 25:00 invalid");check(hasText(a,"invalid"),"bad reminder rejected");
+                command(a,"draft Zoom link https://zoom.us/s/12345678901?zak=synthetic");check(hasText(a,"not accepted"),"host links refused");
+                command(a,"create zoom meeting");check(hasText(a,"No meeting was created"),"missing Zoom app fails honestly");
             });
             runOnMainSync(a::finish);waitForIdleSync();first=null;
             second=startActivitySync(launch);waitForIdleSync();final Activity b=second;
@@ -168,6 +170,10 @@ public class SahaSmokeRunner extends Instrumentation {
             check(new LocalEnginePreferences(target).selected()==org.saha.ai.core.LocalEngineCandidate.LITERT_LM,"trial preference persisted");
             check(!new ConnectionSettings(target).isEnabled(),"trial preference does not enable a remote connection");
             runOnMainSync(()->{command(b,"ask ai synthetic test");check(hasText(b,"AI is not connected"),"trial choice does not activate AI");});
+            var syntheticMemory=new org.saha.ai.core.MemoryTransfer.Snapshot(java.util.List.of("Synthetic note"),java.util.List.of("Carrots 1 kg"));
+            var syntheticKey=new javax.crypto.spec.SecretKeySpec(new byte[32],"AES");
+            byte[] memoryEnvelope=org.saha.ai.core.MemoryTransfer.seal(syntheticMemory,syntheticKey,"emulator-phone","emulator-peer",1);
+            check(org.saha.ai.core.MemoryTransfer.open(memoryEnvelope,syntheticKey,"emulator-phone","emulator-peer",0).snapshot().equals(syntheticMemory),"Android AES-GCM synthetic memory round-trip");
             verifyAwakeReminder(target);
             verifyOverlay(target,b);
             result.putString("stream","\nSAHA_SMOKE_PASS "+checks+" checks\n");

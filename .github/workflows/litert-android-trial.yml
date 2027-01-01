@@ -2,7 +2,7 @@ name: LiteRT-LM Android trial compile
 on:
   push:
     branches: [main]
-    paths: ['native/litert/**', '.github/workflows/litert-android-trial.yml']
+    paths: ['native/litert/**', 'app/src/**', 'app/build.gradle', '.github/workflows/litert-android-trial.yml']
   workflow_dispatch:
 permissions:
   contents: read
