@@ -305,7 +305,53 @@ public class MainActivity extends Activity {
         TextView content=text("Notes\n"+(notes.isBlank()?"No notes":notes)+"\n\nShopping\n"+(shopping.isBlank()?"Empty list":shopping)+"\n\nReminders\n"+reminders,16,INK);
         ScrollView scroll=new ScrollView(this);scroll.addView(content);
         new AlertDialog.Builder(this).setTitle("Memories on this device").setView(scroll)
-            .setNeutralButton("Transfer / backup",(d,w)->backupMenu()).setPositiveButton("Close",null).show();
+            .setNeutralButton("Transfer / backup",(d,w)->backupMenu())
+            .setNegativeButton("Manage items",(d,w)->manageMemoryCategory()).setPositiveButton("Close",null).show();
+    }
+    private void manageMemoryCategory(){
+        new AlertDialog.Builder(this).setTitle("Manage private memory")
+            .setItems(new String[]{"Notes","Shopping list"},(d,w)->manageMemory(w==0?"notes":"shopping"))
+            .setNegativeButton("Close",null).show();
+    }
+    private void manageMemory(String category){
+        LocalStore store=new LocalStore(this);
+        java.util.List<String> snapshot=java.util.List.copyOf(store.read(category));
+        boolean shopping=category.equals("shopping");
+        if(snapshot.isEmpty()){
+            new AlertDialog.Builder(this).setTitle(shopping?"Shopping list":"Notes")
+                .setMessage("Nothing saved in this list. Use a note or shopping command to add an item.")
+                .setPositiveButton("Close",null).show();return;
+        }
+        String[] labels=new String[snapshot.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=(i+1)+". "+snapshot.get(i);
+        new AlertDialog.Builder(this).setTitle(shopping?"Manage shopping list":"Manage notes")
+            .setItems(labels,(d,w)->editMemoryItem(category,snapshot,w)).setNegativeButton("Close",null).show();
+    }
+    private void editMemoryItem(String category,java.util.List<String> snapshot,int index){
+        boolean shopping=category.equals("shopping");
+        new AlertDialog.Builder(this).setTitle(shopping?"Shopping item":"Note")
+            .setMessage(snapshot.get(index))
+            .setPositiveButton("Edit",(d,w)->{
+                EditText edit=new EditText(this);edit.setText(snapshot.get(index));edit.setMaxLines(5);
+                AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Edit saved item").setView(edit)
+                    .setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+                dialog.setOnShowListener(x->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                    String value=edit.getText().toString().trim();
+                    if(value.isEmpty()||value.length()>2000){edit.setError("Enter 1–2,000 characters");return;}
+                    dialog.dismiss();applyMemoryEdit(category,snapshot,index,value);
+                }));dialog.show();
+            })
+            .setNeutralButton(shopping?"Mark bought":"Delete",(d,w)->new AlertDialog.Builder(this)
+                .setTitle(shopping?"Mark item bought?":"Delete this note?")
+                .setMessage(shopping?"Remove this purchased item from the shopping list?":"Remove only this saved note?")
+                .setPositiveButton(shopping?"Mark bought":"Delete",(x,y)->applyMemoryEdit(category,snapshot,index,null))
+                .setNegativeButton("Cancel",null).show())
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void applyMemoryEdit(String category,java.util.List<String> snapshot,int index,String replacement){
+        boolean changed=new LocalStore(this).changeEntry(category,snapshot,index,replacement);
+        Toast.makeText(this,changed?(replacement==null?"Item removed.":"Item updated."):"The list changed or could not be saved. Review the latest list.",Toast.LENGTH_LONG).show();
+        refreshSummary();manageMemory(category);
     }
     private boolean installed(String pkg){
         try{getPackageManager().getPackageInfo(pkg,0);return true;}catch(PackageManager.NameNotFoundException e){return false;}

@@ -22,6 +22,16 @@ class CoreTest {
         check(!org.saha.ai.core.UpdatePolicy.accepts("org.saha.ai","org.saha.ai",9,10,10,"a".repeat(64),"b".repeat(64)),"wrong signer");
         check(!org.saha.ai.core.UpdatePolicy.accepts("org.saha.ai","org.saha.ai.trial",9,10,10,"a".repeat(64),"a".repeat(64)),"wrong package");
         check(!org.saha.ai.core.UpdatePolicy.accepts("org.saha.ai","org.saha.ai",10,9,9,"a".repeat(64),"a".repeat(64)),"no downgrade");
+        var memoryList=List.of("apple","milk","apple");
+        var edited=org.saha.ai.core.MemoryEntries.change("shopping",memoryList,memoryList,2," pears ");
+        check(edited.orElseThrow().equals(List.of("apple","milk","pears")),"only selected duplicate edited");
+        check(org.saha.ai.core.MemoryEntries.change("shopping",memoryList,memoryList,0,null).orElseThrow().equals(List.of("milk","apple")),"only one purchase removed");
+        check(org.saha.ai.core.MemoryEntries.change("notes",memoryList,List.of("apple","milk"),0,null).isEmpty(),"stale snapshot rejected");
+        check(org.saha.ai.core.MemoryEntries.change("reminders",memoryList,memoryList,0,null).isEmpty(),"unrelated categories blocked");
+        check(org.saha.ai.core.MemoryEntries.change("notes",memoryList,memoryList,3,null).isEmpty(),"invalid index rejected");
+        check(org.saha.ai.core.MemoryEntries.change("notes",memoryList,memoryList,0,"  ").isEmpty(),"blank edit rejected");
+        check(org.saha.ai.core.MemoryEntries.change("notes",memoryList,memoryList,0,"x".repeat(2001)).isEmpty(),"oversize edit rejected");
+        check(memoryList.equals(List.of("apple","milk","apple")),"source snapshot not modified");
         Map<String,List<String>> items=new HashMap<>();
         List<Instant> times=new ArrayList<>();
         CommandEngine.Store store=new CommandEngine.Store(){

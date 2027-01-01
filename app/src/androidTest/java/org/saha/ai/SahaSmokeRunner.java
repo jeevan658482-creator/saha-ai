@@ -302,6 +302,14 @@ public class SahaSmokeRunner extends Instrumentation {
             check(memory.read("shopping").contains("synthetic-merge-shopping"),"shopping merged");
             check(memory.merge(unlocked),"repeat import safe");
             check(java.util.Collections.frequency(memory.read("notes"),"synthetic-merge-note")==1,"repeated import does not duplicate");
+            var reviewedNotes=memory.read("notes");
+            int noteIndex=reviewedNotes.indexOf("synthetic-merge-note");
+            check(memory.changeEntry("notes",reviewedNotes,noteIndex,"synthetic-edited-note"),"selected memory edit persisted");
+            check(!memory.changeEntry("notes",reviewedNotes,noteIndex,null),"stale memory edit rejected");
+            check(memory.read("notes").contains("synthetic-edited-note")&&memory.read("notes").containsAll(before.notes()),"edit preserves unrelated notes");
+            var purchases=memory.read("shopping");
+            check(memory.changeEntry("shopping",purchases,purchases.indexOf("synthetic-merge-shopping"),null),"purchase removes one selected entry");
+            check(!memory.read("shopping").contains("synthetic-merge-shopping")&&memory.read("shopping").containsAll(before.shopping()),"purchase preserves other shopping");
             verifyAwakeReminder(target);
             verifyOverlay(target,b);
             runOnMainSync(()->{command(b,"Hi Saha, open app no-such-synthetic-app");check(hasText(b,"No installed launchable app"),"missing app reports failure");});
