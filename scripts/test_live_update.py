@@ -88,14 +88,33 @@ adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
 launch()
-wait_for(matches("Saha AI","org.saha.ai"))
-later=visible("Later","org.saha.ai")
-if later is not None:tap(later)
-note("note saha-live-upgrade-marker")
-scroll_until(lambda n:"I noted: saha-live-upgrade-marker" in n.get("text",""))
+# On some emulator images the auto-check can finish before the dashboard
+# is visible to UIAutomator, despite Wi-Fi/mobile data being disabled.
+# Dismiss only the update prompt, seed the synthetic note, then exercise
+# the actual update button once the note is confirmed.
+def dismiss_seed_update():
+    later=visible("Later","org.saha.ai")
+    if later is None:return False
+    tap(later)
+    wait_for(matches("Saha AI","org.saha.ai"))
+    print("Dismissed automatic update prompt for synthetic pre-upgrade seeding.",flush=True)
+    return True
+wait_for(lambda n:matches("Saha AI","org.saha.ai")(n) or matches("Later","org.saha.ai")(n))
+dismiss_seed_update()
+try:
+    note("note saha-live-upgrade-marker")
+except RuntimeError:
+    if not dismiss_seed_update():raise
+    note("note saha-live-upgrade-marker")
+try:
+    scroll_until(lambda n:"I noted: saha-live-upgrade-marker" in n.get("text",""))
+except RuntimeError:
+    if not dismiss_seed_update():raise
+    scroll_until(lambda n:"I noted: saha-live-upgrade-marker" in n.get("text",""))
 adb("shell","svc","wifi","enable");adb("shell","svc","data","enable")
 time.sleep(6)
-tap(scroll_until(matches("Check for updates","org.saha.ai")))
+if visible("Saha AI update available","org.saha.ai") is None:
+    tap(scroll_until(matches("Check for updates","org.saha.ai")))
 wait_for(matches("Saha AI update available","org.saha.ai"),90)
 print("Official release dialog detected.",flush=True)
 tap(wait_for(lambda n:matches("Update","org.saha.ai")(n) and n.get("clickable")=="true"))
