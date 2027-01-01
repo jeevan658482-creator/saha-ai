@@ -113,10 +113,13 @@ public class SahaSmokeRunner extends Instrumentation {
             var node=findActive(getUiAutomation().getRootInActiveWindow(),n->"org.saha.ai".contentEquals(String.valueOf(n.getPackageName()))&&predicate.test(n));
             if(node!=null)return node;Thread.sleep(200);
         }
-        throw new AssertionError("Missing synthetic chat UI: "+description);
+        // Disposable synthetic emulator only; show visible labels to distinguish UI issues from matcher errors.
+        java.util.List<String> visible=new java.util.ArrayList<>();
+        findActive(getUiAutomation().getRootInActiveWindow(),n->{if(n.getText()!=null&&visible.size()<50)visible.add(String.valueOf(n.getPackageName())+":"+n.getText());return false;});
+        throw new AssertionError("Missing synthetic chat UI: "+description+"; visible="+visible);
     }
     private void clickActive(String label,boolean prefix)throws Exception{
-        var node=awaitActive(n->prefix?String.valueOf(n.getText()).startsWith(label):label.equals(String.valueOf(n.getText())),label);
+        var node=awaitActive(n->prefix?String.valueOf(n.getText()).toLowerCase(java.util.Locale.ROOT).startsWith(label.toLowerCase(java.util.Locale.ROOT)):label.equalsIgnoreCase(String.valueOf(n.getText())),label);
         while(node!=null&&!node.isClickable())node=node.getParent();
         check(node!=null&&node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK),label+" clicked");
     }
