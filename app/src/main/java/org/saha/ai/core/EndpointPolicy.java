@@ -15,6 +15,18 @@ public final class EndpointPolicy {
             throw new IllegalArgumentException("Use the full HTTPS chat-completions endpoint.");
         return u;
     }
+    public static String explicitLocalQuestion(String command){
+        if(command==null)return null;
+        String trimmed=command.trim(),prefix="ask local ";
+        if(!trimmed.toLowerCase(Locale.ROOT).startsWith(prefix))return null;
+        String question=trimmed.substring(prefix.length()).trim();
+        return question.isEmpty()||question.length()>2000?null:question;
+    }
+    public static boolean requestsLocal(String command){
+        if(command==null)return false;
+        String trimmed=command.trim().toLowerCase(Locale.ROOT);
+        return trimmed.equals("ask local")||trimmed.startsWith("ask local ");
+    }
     public static String explicitQuestion(String command){
         if(command==null)return null;
         String trimmed=command.trim();

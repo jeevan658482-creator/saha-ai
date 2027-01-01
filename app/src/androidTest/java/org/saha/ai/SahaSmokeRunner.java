@@ -246,6 +246,15 @@ public class SahaSmokeRunner extends Instrumentation {
                 command(a,"note "+note);check(hasText(a,"I noted: "+note),"note saved and confirmed");
                 command(a,"read notes");check(hasText(a,note),"note recalled");
                 command(a,"ask ai synthetic question");check(hasText(a,"AI is not connected"),"AI disabled by default");
+                command(a,"ask local");check(hasText(a,"Enter a question after ask local"),"explicit local question requires text");
+                var worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+                Object other=new Object();var finishJob=new java.util.concurrent.CountDownLatch(1);
+                try{
+                    var started=org.saha.ai.core.LocalJobs.submit(worker,other,()->{try{finishJob.await();}catch(InterruptedException ignored){Thread.currentThread().interrupt();}},()->{});
+                    check(started!=null,"synthetic independent model task acquired lease");
+                    command(a,"ask local synthetic test");check(hasText(a,"local model task is already in progress"),"typed local request respects shared busy state");
+                }finally{finishJob.countDown();worker.shutdown();}
+
                 command(a,"read whatsapp");check(hasText(a,"not enabled"),"WhatsApp access disabled by default");
                 command(a,"remind me 25:00 invalid");check(hasText(a,"invalid"),"bad reminder rejected");
                 command(a,"draft Zoom link https://zoom.us/s/12345678901?zak=synthetic");check(hasText(a,"not accepted"),"host links refused");

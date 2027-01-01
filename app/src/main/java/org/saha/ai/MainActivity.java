@@ -14,6 +14,8 @@ import org.saha.ai.core.CommandEngine;
 import org.saha.ai.core.LocalEngineCandidate;
 import org.saha.ai.core.LocalModelImport;
 import org.saha.ai.core.EngineBenchmark;
+import org.saha.ai.core.LocalJobs;
+import org.saha.ai.core.EndpointPolicy;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.io.File;
 import java.io.InputStream;
@@ -42,7 +44,8 @@ public class MainActivity extends Activity {
     private File modelDirectory(boolean liteRt){return new File(getNoBackupFilesDir(),liteRt?"litert-model-trial":"llama-model-trial");}
     private File importedModel(boolean liteRt){return new File(modelDirectory(liteRt),liteRt?"chosen-model.litertlm":"chosen-model.gguf");}
     private boolean trialAvailable(boolean liteRt){return liteRt?LiteRtTrialRuntime.available():LlamaTrialNative.available();}
-    private void cancelTrial(boolean liteRt){if(liteRt)LiteRtTrialRuntime.cancel();else LlamaTrialNative.cancel();}
+    private void cancelTrial(boolean liteRt){LocalJobs.cancel(this);}
+    private void cancelNative(boolean liteRt){if(liteRt)LiteRtTrialRuntime.cancel();else LlamaTrialNative.cancel();}
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         ReminderReceiver.ensureChannel(this);
@@ -94,8 +97,15 @@ public class MainActivity extends Activity {
         conversation.addView(shareHistory);
         LinearLayout composer=new LinearLayout(this);composer.setOrientation(LinearLayout.HORIZONTAL);
         navButton(composer,"Run typed command",()-> {
+            String raw=command.getText().toString();
+            String stripped=CommandEngine.stripGreeting(raw);
+            if(EndpointPolicy.requestsLocal(stripped)){
+                String question=EndpointPolicy.explicitLocalQuestion(stripped);
+                if(question==null){result.setText("Enter a question after ask local.");return;}
+                command.setText(question);askLocalQuestion(command,result,shareHistory);return;
+            }
             result.setText("Working…");
-            dispatcher.dispatch(command.getText().toString(),answer->{result.setText(answer);refreshSummary();});
+            dispatcher.dispatch(raw,answer->{result.setText(answer);refreshSummary();});
         });
         navButton(composer,"Ask AI",()->askQuestion(command,result,shareHistory));
         conversation.addView(composer);
@@ -149,7 +159,7 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Cancel",null).show());
         button(advanced,"Command examples",()->{
             TextView help=new TextView(this);
-            help.setText("Notes and lists\n• note buy milk 1 litre\n• shopping carrots 1 kg\n• read notes\n• shopping list\n\nReminders and Clock\n• remind me tomorrow at 16:20 and 16:25 to meeting\n• cancel reminder tomorrow at 16:20\n• read reminders\n• alarm at 7:30 am wake up\n• show alarms\n\nKannada examples\n• ನೋಟ್ ಮಾಡು ಹಾಲು\n• ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೬:೨೦ಕ್ಕೆ ಮೀಟಿಂಗ್\n\nNative app handoffs\n• calendar event tomorrow 09:00 to 09:30 lecture\n• draft WhatsApp hello\n• read WhatsApp (optional notification access only)\n• Hi Saha, open Calendar\n• open app Settings\n• open Zoom (create meeting in Zoom)\n• draft Zoom link <participant join link>\n\nAI\n• ask AI explain this (only with a configured provider)\n\nAndroid battery saving may delay reminders. Clock, calendar and WhatsApp handoffs must be checked in the destination app.");
+            help.setText("Notes and lists\n• note buy milk 1 litre\n• shopping carrots 1 kg\n• read notes\n• shopping list\n\nReminders and Clock\n• remind me tomorrow at 16:20 and 16:25 to meeting\n• cancel reminder tomorrow at 16:20\n• read reminders\n• alarm at 7:30 am wake up\n• show alarms\n\nKannada examples\n• ನೋಟ್ ಮಾಡು ಹಾಲು\n• ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೬:೨೦ಕ್ಕೆ ಮೀಟಿಂಗ್\n\nNative app handoffs\n• calendar event tomorrow 09:00 to 09:30 lecture\n• draft WhatsApp hello\n• read WhatsApp (optional notification access only)\n• Hi Saha, open Calendar\n• open app Settings\n• open Zoom (create meeting in Zoom)\n• draft Zoom link <participant join link>\n\nAI\n• ask AI explain this (configured HTTPS provider)\n• ask local explain this (imported model; stays offline)\n\nAndroid battery saving may delay reminders. Clock, calendar and WhatsApp handoffs must be checked in the destination app.");
             help.setPadding(24,12,24,12);
             ScrollView list=new ScrollView(this);list.addView(help);
             new AlertDialog.Builder(this).setTitle("Saha command examples").setView(list).setPositiveButton("Close",null).show();
@@ -249,7 +259,7 @@ public class MainActivity extends Activity {
         });
     }
     private void askLocalQuestion(EditText input,TextView result,CheckBox shareHistory){
-        if(chatBusy||localTask!=null&&!localTask.isDone()){result.setText("An AI or local model task is already in progress.");return;}
+        if(chatBusy||LocalJobs.busy()){result.setText("An AI or local model task is already in progress.");return;}
         LocalEngineCandidate candidate=new LocalEnginePreferences(this).selected();
         if(candidate==LocalEngineCandidate.MLC_LLM){result.setText("MLC LLM is an evaluation option; no compatible runtime is connected.");return;}
         boolean liteRt=candidate==LocalEngineCandidate.LITERT_LM;
@@ -264,7 +274,7 @@ public class MainActivity extends Activity {
         shareHistory.setChecked(false);
         String id=currentChat;chatBusy=true;localChatCancelled=false;localChatLiteRt=liteRt;
         result.setText("Generating on this device with "+candidate.displayLabel()+"…");
-        localTask=localTrialWorker.submit(()->{
+        localTask=LocalJobs.submit(localTrialWorker,this,()->{
             String output;boolean answered=false;
             try{
                 if(localChatCancelled)throw new IllegalStateException("Cancelled");
@@ -283,7 +293,8 @@ public class MainActivity extends Activity {
                     else if(id.equals(currentChat)){input.setText("");refreshChat();}
                 }
             });
-        });
+        },()->{localChatCancelled=true;cancelNative(liteRt);});
+        if(localTask==null){chatBusy=false;localChatLiteRt=null;result.setText("Another local task is in progress.");}
     }
     private void recentChats(){
         if(chatBusy){Toast.makeText(this,"Wait for the current AI question.",Toast.LENGTH_SHORT).show();return;}
@@ -560,7 +571,7 @@ public class MainActivity extends Activity {
             .setMessage((hasModel?"A private model is imported ("+modelSize(imported.length())+").":"No model imported yet.")+
                 "\nChoose a compatible, licensed "+format+" file you already have. Up to 2 GB; loading can still exceed phone memory. All inference in this trial is local; nothing is sent to HTTPS.")
             .setPositiveButton(hasModel?"Replace model":"Choose model",(d,w)->{
-                if(localTask!=null&&!localTask.isDone()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
+                if(LocalJobs.busy()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
                 // The button explicitly names replacement; the file picker is a second deliberate step.
                 Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 try{startActivityForResult(i,liteRt?PICK_LITERT:PICK_GGUF);}catch(ActivityNotFoundException e){Toast.makeText(this,"File picker unavailable.",Toast.LENGTH_LONG).show();}
@@ -577,12 +588,13 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle("Remove imported model?")
                     .setMessage("This removes only Saha's private copy. Your original file, notes and chats stay unchanged. No download will start.")
                     .setPositiveButton("Remove",(x,y)->{
-                        if(localTask!=null&&!localTask.isDone()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
-                        localTask=localTrialWorker.submit(()->{
+                        if(LocalJobs.busy()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
+                        localTask=LocalJobs.submit(localTrialWorker,this,()->{
                             boolean removed;try{removed=LocalModelImport.remove(modelDirectory(liteRt),liteRt,bytes,modified);}catch(Exception e){removed=false;}
                             final boolean ok=removed;
                             runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()){refreshConnectionStatus();Toast.makeText(this,ok?"Imported copy removed.":"Model changed or could not be removed.",Toast.LENGTH_LONG).show();}});
-                        });
+                        },()->{});
+                        if(localTask==null)Toast.makeText(this,"Another local task is in progress.",Toast.LENGTH_SHORT).show();
                     }).setNegativeButton("Cancel",null).show();
             }).setNegativeButton("Close",null).show();
     }
@@ -594,10 +606,10 @@ public class MainActivity extends Activity {
         }
         boolean liteRt=requestCode==PICK_LITERT;
         if((requestCode!=PICK_GGUF&&!liteRt)||resultCode!=RESULT_OK||data==null||data.getData()==null||!trialAvailable(liteRt))return;
-        if(localTask!=null&&!localTask.isDone()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
+        if(LocalJobs.busy()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
         final Uri uri=data.getData();
         Toast.makeText(this,"Importing the selected file privately; no network download requested by Saha.",Toast.LENGTH_LONG).show();
-        localTask=localTrialWorker.submit(()->{
+        localTask=LocalJobs.submit(localTrialWorker,this,()->{
             String message;
             try(InputStream stream=getContentResolver().openInputStream(uri)){
                 long size=liteRt?LocalModelImport.copyLiteRt(stream,modelDirectory(true),LocalModelImport.MAX_BYTES)
@@ -605,7 +617,8 @@ public class MainActivity extends Activity {
                 message="Model imported ("+modelSize(size)+"). Open the appropriate trial to run a local question.";
             }catch(Exception e){message="Could not import model. Existing model was not replaced.";}
             final String result=message;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){refreshConnectionStatus();Toast.makeText(this,result,Toast.LENGTH_LONG).show();}});
-        });
+        },()->{});
+        if(localTask==null)Toast.makeText(this,"Another local task is in progress.",Toast.LENGTH_SHORT).show();
     }
     private void localQuestionDialog(boolean liteRt){
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
@@ -617,10 +630,10 @@ public class MainActivity extends Activity {
             .setNeutralButton("Cancel generation",(d,w)->cancelTrial(liteRt))
             .setNegativeButton("Close",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            if(localTask!=null&&!localTask.isDone()){response.setText("A local task is still running.");return;}
+            if(LocalJobs.busy()){response.setText("A local task is still running.");return;}
             String input=prompt.getText().toString().trim();if(input.isEmpty()){response.setText("Enter a question.");return;}
             response.setText("Loading local model and generating…");
-            localTask=localTrialWorker.submit(()->{
+            localTask=LocalJobs.submit(localTrialWorker,this,()->{
                 String result;
                 long started=SystemClock.elapsedRealtime();
                 try{
@@ -630,7 +643,8 @@ public class MainActivity extends Activity {
                 }
                 catch(Exception|LinkageError e){result="Local trial failed or was cancelled. No remote provider was contacted.";}
                 final String output=result;runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())response.setText(output);});
-            });
+            },()->cancelNative(liteRt));
+            if(localTask==null)response.setText("Another local task is in progress.");
         }));
         dialog.setOnDismissListener(d->{cancelTrial(liteRt);});
         dialog.show();
@@ -658,17 +672,18 @@ public class MainActivity extends Activity {
             .setNeutralButton("Stop",null).setNegativeButton("Close",null).create();
         dialog.setOnShowListener(d->{
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-                if(localTask!=null&&!localTask.isDone()){output.setText("Another local task is running.");return;}
+                if(LocalJobs.busy()){output.setText("Another local task is running.");return;}
                 stop.set(false);
                 output.setText("Running synthetic questions locally. Stop at any time.");
-                localTask=localTrialWorker.submit(()->{
+                localTask=LocalJobs.submit(localTrialWorker,this,()->{
                     var results=EngineBenchmark.run(q->liteRt
                         ?LiteRtTrialRuntime.infer(modelDirectory(true),importedModel(true),getCacheDir(),q)
                         :LlamaTrialNative.infer(modelDirectory(false),importedModel(false),q),
                         SystemClock::elapsedRealtime,stop::get);
                     String result="Device: "+Build.MANUFACTURER+" "+Build.MODEL+"; Android "+Build.VERSION.RELEASE+"; model file: "+importedModel(liteRt).length()+" bytes.\n"+EngineBenchmark.report(results);
                     runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(result);});
-                });
+                },()->{stop.set(true);cancelNative(liteRt);});
+                if(localTask==null)output.setText("Another local task is in progress.");
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{stop.set(true);cancelTrial(liteRt);output.setText("Stop requested; waiting for the current inference to exit.");});
         });
@@ -696,7 +711,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){Toast.makeText(this,"Use a valid HTTPS endpoint, model and required token.",Toast.LENGTH_LONG).show();}
         }));dialog.show();
     }
-    @Override public void onDestroy(){if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();LlamaTrialNative.cancel();LiteRtTrialRuntime.cancel();localTrialWorker.shutdownNow();backupWorker.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();localChatCancelled=true;LocalJobs.cancel(this);localTrialWorker.shutdown();backupWorker.shutdown();super.onDestroy();}
     @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this);refreshConnectionStatus();refreshSummary(); }
     private void button(LinearLayout root,String label,Runnable action){
         Button b=new Button(this); b.setText(label);styleButton(b,false);

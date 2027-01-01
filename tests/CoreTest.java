@@ -32,6 +32,27 @@ class CoreTest {
         check(org.saha.ai.core.MemoryEntries.change("notes",memoryList,memoryList,0,"  ").isEmpty(),"blank edit rejected");
         check(org.saha.ai.core.MemoryEntries.change("notes",memoryList,memoryList,0,"x".repeat(2001)).isEmpty(),"oversize edit rejected");
         check(memoryList.equals(List.of("apple","milk","apple")),"source snapshot not modified");
+        check(org.saha.ai.core.EndpointPolicy.explicitLocalQuestion("Ask LOCAL explain gravity").equals("explain gravity"),"explicit local question");
+        check(org.saha.ai.core.EndpointPolicy.explicitLocalQuestion("ask AI explain gravity")==null,"remote request not local");
+        check(org.saha.ai.core.EndpointPolicy.explicitQuestion("ask local explain gravity")==null,"local never routed remotely");
+        check(org.saha.ai.core.EndpointPolicy.requestsLocal("ask local"),"empty local request identified");
+        check(org.saha.ai.core.EndpointPolicy.explicitLocalQuestion("ask local ")==null,"empty local question rejected");
+        var worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+        Object ownerA=new Object(),ownerB=new Object();
+        var entered=new java.util.concurrent.CountDownLatch(1);var jobRelease=new java.util.concurrent.CountDownLatch(1);
+        var cancelled=new java.util.concurrent.atomic.AtomicInteger();
+        try{
+            var job=org.saha.ai.core.LocalJobs.submit(worker,ownerA,()->{entered.countDown();try{jobRelease.await();}catch(InterruptedException ignored){Thread.currentThread().interrupt();}},cancelled::incrementAndGet);
+            check(job!=null&&entered.await(3,java.util.concurrent.TimeUnit.SECONDS)&&org.saha.ai.core.LocalJobs.busy(),"one model job has lease");
+            check(org.saha.ai.core.LocalJobs.submit(worker,ownerB,()->{},()->{})==null,"competing model or import rejected");
+            check(!org.saha.ai.core.LocalJobs.cancel(ownerB)&&cancelled.get()==0,"other surface cannot cancel");
+            check(org.saha.ai.core.LocalJobs.cancel(ownerA)&&cancelled.get()==1&&org.saha.ai.core.LocalJobs.busy(),"owner cancellation retains lease until exit");
+            jobRelease.countDown();job.get(3,java.util.concurrent.TimeUnit.SECONDS);
+            check(!org.saha.ai.core.LocalJobs.busy(),"completed job releases lease");
+            var nextJob=org.saha.ai.core.LocalJobs.submit(worker,ownerB,()->{},()->{});
+            nextJob.get(3,java.util.concurrent.TimeUnit.SECONDS);
+            check(!org.saha.ai.core.LocalJobs.busy(),"next owner can start after completion");
+        }catch(Exception e){throw new AssertionError(e);}finally{jobRelease.countDown();worker.shutdownNow();}
         Map<String,List<String>> items=new HashMap<>();
         List<Instant> times=new ArrayList<>();
         CommandEngine.Store store=new CommandEngine.Store(){
