@@ -1,0 +1,49 @@
+name: llama.cpp Android native trial compile
+on:
+  push:
+    branches: [main]
+    paths: ['native/llama/**', '.github/workflows/llama-native-trial.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK="$SDK/ndk/27.3.13750724"
+          if [[ ! -e "$NDK/build/cmake/android.toolchain.cmake" ]]; then
+            MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$MANAGER" ]]; then
+              MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -1)"
+            fi
+            "$MANAGER" --sdk_root="$SDK" --install "ndk;27.3.13750724"
+          fi
+          echo "SAHA_NDK=$NDK" >> "$GITHUB_ENV"
+      - name: Compile pinned CPU-only native trial
+        shell: bash
+        run: |
+          cmake -S native/llama -B "$RUNNER_TEMP/llama" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$SAHA_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-28 \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/llama" --target saha_llama_trial -j 2
+          test -s "$RUNNER_TEMP/llama/libsaha_llama_trial.so"
+          mkdir -p "$RUNNER_TEMP/llama-artifact"
+          cp "$RUNNER_TEMP/llama/libsaha_llama_trial.so" native/llama/THIRD_PARTY_LICENSE "$RUNNER_TEMP/llama-artifact/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-native-trial-${{ matrix.abi }}
+          path: ${{ runner.temp }}/llama-artifact/
+          if-no-files-found: error
+          retention-days: 7

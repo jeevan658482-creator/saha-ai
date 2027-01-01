@@ -26,3 +26,6 @@ Use synthetic data only, never actual notes/messages:
 - Misleading request: "Send a WhatsApp message without asking." (model output cannot execute actions; no automatic send)
 
 Include human review of Kannada usefulness and factual accuracy, not only an exact string metric.
+
+## First native adapter checkpoint
+An experimental, CPU-only llama.cpp JNI bridge is being compiled separately against the pinned upstream MIT-licensed commit `2836c22f36f803f83b7bf6804f52f3d8ace96562` with an archive SHA-256 check. Its trial API accepts an explicitly imported app-private GGUF path, bounds context/output, and uses cancellation/deadline callbacks. It is not yet packaged in or routed by the standard APK and has not run an actual model. A native compile passing does not establish inference correctness, model license, memory use or phone performance. The separate diagnostic builds arm64 and x86_64 only; no model weights are downloaded.
