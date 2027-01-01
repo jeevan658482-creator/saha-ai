@@ -238,6 +238,14 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"Ask local"),"local chat entry exists");
                 android.widget.CheckBox consent=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent AI turns in this request"));
                 check(consent!=null&&!consent.isChecked(),"history consent unchecked by default");
+                var localH=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent local AI turns (local only)"));
+                var localM=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent notes and shopping (local only)"));
+                check(localH!=null&&localM!=null&&!localH.isChecked()&&!localM.isChecked(),"two local context opt-ins default off");
+                localH.setChecked(true);localM.setChecked(true);
+                command(a,"ask local");check(!localH.isChecked()&&!localM.isChecked(),"invalid local request clears contextual consent");
+                localH.setChecked(true);localM.setChecked(true);
+                command(a,"help");check(!localH.isChecked()&&!localM.isChecked(),"non AI command clears contextual consent");
+
                 check(hasText(a,"AI provider not connected"),"connection status is honest by default");
                 check(hasText(a,"Local AI:"),"local runtime availability shown on dashboard");
                 check(hasText(a,"Start floating assistant"),"overlay start present");

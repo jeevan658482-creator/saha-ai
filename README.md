@@ -77,3 +77,6 @@ Explicit benchmark runs save the latest completed synthetic report per llama.cpp
 
 ### Opt-in local Wi-Fi transfer
 With both devices already verified and on the same trusted private Wi-Fi subnet, select Receive on one device and type its temporary address and port on the other. The receiver authenticates using the paired key before any encrypted notes/list payload is sent; the recipient reviews before merging. The transfer closes after one attempt, up to 90 seconds, Stop, or leaving the app. No DNS, public destination, discovery, automatic background sync, or cloud hosting. Acknowledgment means a verified preview is ready, not that memory was merged. Physical Wi-Fi/device tests remain necessary.
+
+### Per-question private local context
+The in-app composer has separate, unchecked local-only options for recent local AI turns and saved notes/list. Only bounded complete records are included and the app displays what was omitted. Nothing is automatically attached, and the consent resets after use or switching chats. Local turns never enter the HTTPS history path, including when a local answer contains saved memory; older unclassified turns are excluded as well. Local answers remain text and never execute device commands. Trained quality with context still needs evaluation.
