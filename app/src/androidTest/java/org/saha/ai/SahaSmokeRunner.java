@@ -147,11 +147,13 @@ public class SahaSmokeRunner extends Instrumentation {
                     check(local.save("shopping","saha-upgrade-shopping"),"synthetic shopping seeded");
                     check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),"synthetic reminder seeded");
                     java.io.File candidate=new java.io.File(target.getCacheDir(),"saha-test-candidate.apk");
-                    check(AppUpdater.verifyPackage(target,candidate,14),"same signer and higher version accepted");
-                    check(!AppUpdater.verifyPackage(target,candidate,15),"wrong expected version rejected");
+                    int installedVersion=target.getPackageManager().getPackageInfo(target.getPackageName(),0).versionCode;
+                    int expectedVersion=installedVersion+1;
+                    check(AppUpdater.verifyPackage(target,candidate,expectedVersion),"same signer and higher version accepted");
+                    check(!AppUpdater.verifyPackage(target,candidate,expectedVersion+1),"wrong expected version rejected");
                     java.io.File bad=new java.io.File(target.getCacheDir(),"saha-test-bad.apk");
                     try(java.io.FileOutputStream out=new java.io.FileOutputStream(bad)){out.write(new byte[]{1,2,3});}
-                    check(!AppUpdater.verifyPackage(target,bad,14),"invalid APK rejected");
+                    check(!AppUpdater.verifyPackage(target,bad,expectedVersion),"invalid APK rejected");
                 }else{
                     ChatArchive chat=new ChatArchive(target);
                     check(chat.session(chat.current()).turns().stream().anyMatch(t->t.answer().equals("Synthetic upgrade answer")),"chat retained across APK upgrade");
