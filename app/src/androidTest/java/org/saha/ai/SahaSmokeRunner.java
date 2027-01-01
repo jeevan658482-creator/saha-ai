@@ -277,6 +277,17 @@ public class SahaSmokeRunner extends Instrumentation {
             var syntheticKey=new javax.crypto.spec.SecretKeySpec(new byte[32],"AES");
             byte[] memoryEnvelope=org.saha.ai.core.MemoryTransfer.seal(syntheticMemory,syntheticKey,"emulator-phone","emulator-peer",1);
             check(org.saha.ai.core.MemoryTransfer.open(memoryEnvelope,syntheticKey,"emulator-phone","emulator-peer",0).snapshot().equals(syntheticMemory),"Android AES-GCM synthetic memory round-trip");
+            LocalStore memory=new LocalStore(target);
+            var before=memory.snapshot();
+            var backup=new org.saha.ai.core.MemoryTransfer.Snapshot(java.util.List.of(note,"synthetic-merge-note"),java.util.List.of("synthetic-merge-shopping"));
+            char[] key="synthetic emulator passphrase".toCharArray();
+            var unlocked=org.saha.ai.core.MemoryBackup.open(org.saha.ai.core.MemoryBackup.seal(backup,key),key);
+            java.util.Arrays.fill(key,'\0');
+            check(memory.merge(unlocked),"encrypted imported snapshot merged");
+            check(memory.read("notes").containsAll(before.notes())&&memory.read("notes").contains("synthetic-merge-note"),"merge preserves existing notes");
+            check(memory.read("shopping").contains("synthetic-merge-shopping"),"shopping merged");
+            check(memory.merge(unlocked),"repeat import safe");
+            check(java.util.Collections.frequency(memory.read("notes"),"synthetic-merge-note")==1,"repeated import does not duplicate");
             verifyAwakeReminder(target);
             verifyOverlay(target,b);
             runOnMainSync(()->{command(b,"Hi Saha, open app no-such-synthetic-app");check(hasText(b,"No installed launchable app"),"missing app reports failure");});

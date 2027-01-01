@@ -226,6 +226,20 @@ class CoreTest {
         check(bounded.size()==9&&bounded.get(0).text().equals("q8"),"at most four recent turns");
         var huge=org.saha.ai.core.ConversationContext.build("q",List.of(new org.saha.ai.core.ConversationContext.Turn("u","a".repeat(7000))),true);
         check(huge.size()==1,"oversized historical turn not sent");
+        try{
+            var snapshot=new org.saha.ai.core.MemoryTransfer.Snapshot(List.of("synthetic note", "ಕ್ಯಾರೆಟ್"),List.of("Rice 2 kg"));
+            char[] password="disposable test passphrase".toCharArray();
+            byte[] file=org.saha.ai.core.MemoryBackup.seal(snapshot,password);
+            check(org.saha.ai.core.MemoryBackup.open(file,password).equals(snapshot),"password-protected backup round-trip");
+            check(!new String(file,java.nio.charset.StandardCharsets.UTF_8).contains("synthetic note"),"encrypted backup contains no plaintext note");
+            check(!Arrays.equals(file,org.saha.ai.core.MemoryBackup.seal(snapshot,password)),"fresh salt and nonce");
+            try{org.saha.ai.core.MemoryBackup.open(file,"incorrect passphrase".toCharArray());throw new AssertionError("wrong password accepted");}catch(java.security.GeneralSecurityException expected){check(true,"wrong backup passphrase rejected");}
+            byte[] altered=file.clone();altered[altered.length-1]^=1;
+            try{org.saha.ai.core.MemoryBackup.open(altered,password);throw new AssertionError("tamper accepted");}catch(java.security.GeneralSecurityException expected){check(true,"tampered backup rejected");}
+            try{org.saha.ai.core.MemoryBackup.open(new byte[org.saha.ai.core.MemoryBackup.MAX_FILE_BYTES+1],password);throw new AssertionError("oversize accepted");}catch(java.io.IOException expected){check(true,"oversized backup rejected");}
+            try{org.saha.ai.core.MemoryBackup.seal(snapshot,"short".toCharArray());throw new AssertionError("short passphrase accepted");}catch(IllegalArgumentException expected){check(true,"short passphrase rejected");}
+            Arrays.fill(password,'\0');
+        }catch(java.io.IOException|java.security.GeneralSecurityException e){throw new AssertionError(e);}
         System.out.println(testCount+" core checks passed.");
     }
 }
