@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==17,"old version installed"
+assert version()==18,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -105,9 +105,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=18:time.sleep(2)
-assert version()==18,"new version installed through app"
-print("Installed version 18 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=19:time.sleep(2)
+assert version()==19,"new version installed through app"
+print("Installed version 19 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -219,4 +219,13 @@ tap(wait_for(matches("Disconnect","org.saha.ai")))
 tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
 wait_for(lambda n:"Device pairing • Not connected" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Pairing UI confirmed and disconnected synthetic peer.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 17 -> 18; retained notes and verified pairing with disposable peer")
+tap(wait_for(matches("Close","org.saha.ai")))
+tap(scroll_until(matches("Settings & permissions","org.saha.ai")))
+tap(scroll_until(matches("Compare local engine quality","org.saha.ai")))
+wait_for(matches("Synthetic local quality benchmark","org.saha.ai"))
+tap(wait_for(matches("Saved benchmark reports","org.saha.ai")))
+wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
+tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
+wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
+print("Saved engine report screen honestly shows no completed run.",flush=True)
+print("SAHA_LIVE_UPDATE_PASS version 18 -> 19; retained notes, independent pairing and benchmark history UI")

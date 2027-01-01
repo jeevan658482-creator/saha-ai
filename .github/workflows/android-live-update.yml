@@ -17,13 +17,13 @@ jobs:
       - name: Download verified published base and manifest
         run: |
           set -euo pipefail
-          BASE="https://github.com/jeevan658482-creator/saha-ai/releases/download/v0.9.6"
+          BASE="https://github.com/jeevan658482-creator/saha-ai/releases/download/v0.9.7"
           curl -fsSL "$BASE/Saha-AI.apk" -o "$RUNNER_TEMP/base.apk"
           curl -fsSL "$BASE/saha-update.json" -o "$RUNNER_TEMP/base.json"
-          jq -e '.packageName=="org.saha.ai" and .versionCode==17 and .versionName=="0.9.6"' "$RUNNER_TEMP/base.json"
+          jq -e '.packageName=="org.saha.ai" and .versionCode==18 and .versionName=="0.9.7"' "$RUNNER_TEMP/base.json"
           echo "$(jq -er .sha256 "$RUNNER_TEMP/base.json")  $RUNNER_TEMP/base.apk" | sha256sum -c -
           curl -fsSL "https://github.com/jeevan658482-creator/saha-ai/releases/latest/download/saha-update.json" -o "$RUNNER_TEMP/latest.json"
-          jq -e '.packageName=="org.saha.ai" and .versionCode==18 and .versionName=="0.9.7"' "$RUNNER_TEMP/latest.json"
+          jq -e '.packageName=="org.saha.ai" and .versionCode==19 and .versionName=="0.9.8"' "$RUNNER_TEMP/latest.json"
           [[ "$(jq -er .signerSha256 "$RUNNER_TEMP/base.json")" == "$(jq -er .signerSha256 "$RUNNER_TEMP/latest.json")" ]]
       - name: Start fresh API 35 emulator
         shell: bash
