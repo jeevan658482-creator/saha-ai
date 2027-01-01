@@ -57,3 +57,7 @@ Implemented: initial native Android source, foreground floating control, determi
 
 ### Development build 0.7.0 — evaluation selector
 - Three visible local-engine evaluation choices, with llama.cpp recommended. This preference is stored separately from HTTPS settings and does not enable a runtime, route a request, or download models. Native adapters and measured comparison remain pending. See ENGINE_EVALUATION.md.
+
+### Development checkpoint — Zoom draft handoff
+- Open the installed Zoom app to create or schedule a meeting manually; Saha states that it has not created a meeting. Explicitly supplied participant join links, limited to numeric HTTPS Zoom join URLs with an optional embedded passcode, can be drafted to WhatsApp. The person chooses the group and taps Send. No host start URL, external redirect, automatic sending or automatic clipboard reading.
+- An isolated Zoom REST scheduling adapter is now covered by mocked tests. It is not exposed by the managed worker and has no credentials, account link or live network call. Actual scheduling requires an owner-approved OAuth connection with meeting-write scope, explicit scheduling confirmation, and live end-to-end validation. See [Zoom Meeting API](https://developers.zoom.us/docs/api/meetings/) and [granular scopes](https://developers.zoom.us/docs/integrations/oauth-scopes-granular/).

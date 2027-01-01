@@ -32,6 +32,10 @@ final class AndroidActions implements CommandEngine.DraftActions {
             .putExtra(AlarmClock.EXTRA_MESSAGE,label)
             .putExtra(AlarmClock.EXTRA_SKIP_UI,false));
     }
+    @Override public boolean openZoom(){
+        Intent launch=context.getPackageManager().getLaunchIntentForPackage("us.zoom.videomeetings");
+        return launch!=null&&open(launch);
+    }
     @Override public boolean showAlarms(){return open(new Intent(AlarmClock.ACTION_SHOW_ALARMS));}
     @Override public boolean calendar(String title,Instant start,Instant end){
         return open(new Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)

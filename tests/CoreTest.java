@@ -58,6 +58,7 @@ class CoreTest {
             public boolean calendar(String title,Instant s,Instant e){drafts.add("CAL:"+title);return true;}
             public boolean alarm(String label,LocalTime time){drafts.add("ALARM:"+time+":"+label);return true;}
             public boolean showAlarms(){drafts.add("ALARM_LIST");return true;}
+            public boolean openZoom(){drafts.add("ZOOM_OPEN");return true;}
         };
         CommandEngine e3=new CommandEngine(store,new CommandEngine.Reminders(){
             public boolean schedule(String m,Instant t){return true;}
@@ -158,6 +159,15 @@ class CoreTest {
             check(Arrays.equals(java.nio.file.Files.readAllBytes(litert.toPath()),lite),"bad format retains LiteRT model");
             java.nio.file.Files.delete(litert.toPath());java.nio.file.Files.delete(saved.toPath());java.nio.file.Files.delete(dir.toPath());
         }catch(java.io.IOException ex){throw new AssertionError(ex);}
+        check(e3.handle("create Zoom meeting").contains("no meeting has been created"),"Zoom handoff honest");
+        check(drafts.get(drafts.size()-1).equals("ZOOM_OPEN"),"Zoom opens only");
+        check(e3.handle("draft Zoom link https://us02web.zoom.us/j/12345678901?pwd=test123").contains("tap Send yourself"),"valid Zoom participant draft");
+        check(drafts.get(drafts.size()-1).equals("WA:Join Zoom meeting: https://us02web.zoom.us/j/12345678901?pwd=test123"),"Zoom unsent payload");
+        int beforeBadZoom=drafts.size();
+        for(String link:List.of("https://zoom.us/s/12345678901?zak=secret","https://zoom.us.evil.test/j/12345678901","https://evil.test@zoom.us/j/12345678901","http://zoom.us/j/12345678901","https://zoom.us/j/12345678901?zak=secret","https://zoom.us/j/12345678901?pwd=ok&redirect=bad","https://zoom.us/j/12345678901#secret"))
+            check(e3.handle("draft Zoom link "+link).contains("not accepted"),"reject unsafe Zoom link");
+        check(drafts.size()==beforeBadZoom,"unsafe Zoom link never shared");
+        check(engine.handle("open Zoom").contains("No meeting was created"),"unavailable Zoom honest");
         var prompts=org.saha.ai.core.EngineBenchmark.prompts();
         check(prompts.size()==10,"fixed comparison questions");
         check(prompts.stream().filter(p->p.language().equals("Kannada")).count()==2,"Kannada secondary");
