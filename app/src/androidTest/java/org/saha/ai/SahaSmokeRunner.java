@@ -119,14 +119,14 @@ public class SahaSmokeRunner extends Instrumentation {
             if("doze-pair".equals(mode)||"reboot".equals(mode)){
                 check(target.getSystemService(NotificationManager.class).areNotificationsEnabled(),"notification permission");
                 check(target.getSystemService(AlarmManager.class).canScheduleExactAlarms(),"exact alarm permission");
-                long first=System.currentTimeMillis()/1000+("reboot".equals(mode)?120:40);
+                long firstDue=System.currentTimeMillis()/1000+("reboot".equals(mode)?120:40);
                 if("reboot".equals(mode)){
-                    check(ReminderReceiver.schedule(target,"saha-reboot-check",Instant.ofEpochSecond(first)),"reboot alarm scheduled");
-                    result.putString("stream","\nSAHA_REBOOT_ARMED "+first+"\n");
+                    check(ReminderReceiver.schedule(target,"saha-reboot-check",Instant.ofEpochSecond(firstDue)),"reboot alarm scheduled");
+                    result.putString("stream","\nSAHA_REBOOT_ARMED "+firstDue+"\n");
                 }else{
-                    check(ReminderReceiver.schedule(target,"saha-doze-first",Instant.ofEpochSecond(first)),"Doze first alarm scheduled");
-                    check(ReminderReceiver.schedule(target,"saha-doze-second",Instant.ofEpochSecond(first+300)),"Doze second alarm scheduled");
-                    result.putString("stream","\nSAHA_DOZE_ARMED "+first+" "+(first+300)+"\n");
+                    check(ReminderReceiver.schedule(target,"saha-doze-first",Instant.ofEpochSecond(firstDue)),"Doze first alarm scheduled");
+                    check(ReminderReceiver.schedule(target,"saha-doze-second",Instant.ofEpochSecond(firstDue+300)),"Doze second alarm scheduled");
+                    result.putString("stream","\nSAHA_DOZE_ARMED "+firstDue+" "+(firstDue+300)+"\n");
                 }
                 finish(Activity.RESULT_OK,result);return;
             }

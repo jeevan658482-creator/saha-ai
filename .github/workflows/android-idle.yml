@@ -22,6 +22,7 @@ jobs:
       - name: Assemble app and instrumentation APK
         run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Start fresh API 35 emulator
+        id: boot
         shell: bash
         run: |
           set -euo pipefail
@@ -100,7 +101,7 @@ jobs:
           echo "SAHA_DOZE_DELIVERY_UNCONFIRMED_AFTER_EXIT" | tee -a "$RUNNER_TEMP/saha-idle.txt"
           exit 1
       - name: Reboot and verify a persisted reminder
-        if: always()
+        if: always() && steps.boot.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
