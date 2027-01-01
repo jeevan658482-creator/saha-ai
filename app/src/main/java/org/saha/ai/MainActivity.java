@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
         root.addView(result);
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
     }
+    @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this); }
     private void button(LinearLayout root,String label,Runnable action){
         Button b=new Button(this); b.setText(label); b.setAllCaps(false);
         b.setOnClickListener(v->action.run()); root.addView(b);

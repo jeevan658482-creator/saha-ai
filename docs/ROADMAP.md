@@ -23,3 +23,8 @@ Implemented: initial native Android source, foreground floating control, determi
 - Android API 35 source compilation, resource link, DEX packaging and debug signing completed using official Android SDK platform/build-tools 35; APK v2 and v3 signatures verified.
 - Gradle CI configuration is included but the Gradle workflow has not run yet. No physical phone or emulator runtime test has been performed.
 - GitHub publishing is blocked pending owner sign-in. Local commits preserved; app not yet publicly released.
+
+### Development build 0.2.0
+- Multi-time reminder command supports up to ten explicit future times today, validates all times first, deduplicates, and reports partial scheduling failures honestly.
+- Private reminder records are now persisted and rearmed on boot, app update, exact-alarm permission restoration, and setup-screen resume; overdue records notify as missed when notifications are available.
+- 30 pure Java core checks passed; Android SDK 35 compilation, resource link, dex and debug APK signature verified. No physical-device validation yet; Android/OEM background and permission behavior remains to be tested.

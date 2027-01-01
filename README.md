@@ -20,10 +20,11 @@ Example commands (initial deterministic grammar):
 - shopping list
 - remind me at 4:20 pm to call my friend
 - remind me 16:25 meeting
+- remind me at 4:20 pm and 4:25 pm to meeting
 - ನೋಟ್ ಮಾಡು ಹಾಲು
 - ನೋಟ್ ಓದು
 
-Reminder times must be in the future today. Each exact time is a distinct command. Actual delivery, speech behavior, and battery/background restrictions need a physical-device test; alarms are not yet persisted/reinstated across reboot. No cloud credentials, payment or deployment are included. See [roadmap](docs/ROADMAP.md).
+Reminder times must be in the future today. Multiple explicit times can be combined with “and”. Records are persisted locally and rearmed on boot, app update and permission restoration; overdue reminders are marked missed. Actual delivery, reboot behavior, speech behavior, and battery/background restrictions still need a physical-device test. No cloud credentials, payment or deployment are included. See [roadmap](docs/ROADMAP.md).
 
 ## License
 MIT for the code in this repository. Third-party AI models and service terms are separate.

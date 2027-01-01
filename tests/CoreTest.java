@@ -41,6 +41,15 @@ class CoreTest {
         CommandEngine denied=new CommandEngine(store,(m,t)->false,clock);
         check(denied.handle("remind me 16:30 test").contains("could not"),"permission fail honest");
         check(times.size()==2,"no invalid schedules");
+        check(engine.handle("remind me at 4:20 pm and 4:25 pm to meeting").contains("16:20, 16:25"),"multi-time");
+        check(times.size()==4,"two additional alarms");
+        check(engine.handle("remind me at 16:30 and 25:00 to invalid").contains("invalid"),"reject entire invalid request");
+        check(times.size()==4,"no partial scheduling on validation");
+        check(engine.handle("remind me at 16:20 and 16:20 to duplicate").equals("Reminder set for 16:20."),"deduplicate");
+        check(times.size()==5,"duplicate scheduled once");
+        CommandEngine partial=new CommandEngine(store,(m,t)->t.equals(Instant.parse("2027-01-01T10:50:00Z")),clock);
+        String response=partial.handle("remind me at 16:20 and 16:25 to meeting");
+        check(response.contains("Reminder set for 16:20")&&response.contains("Not set: 16:25"),"honest partial failure");
         System.out.println(testCount+" core checks passed.");
     }
 }

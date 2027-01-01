@@ -13,9 +13,12 @@ public final class CommandEngine {
     public interface Reminders {
         boolean schedule(String message, Instant when);
     }
+    private static final String TIME = "\\d{1,2}:\\d{2}(?:\\s*(?:am|pm))?";
     private static final Pattern REMIND = Pattern.compile(
-            "^remind me (?:at )?(\\d{1,2}):(\\d{2})(?:\\s*(am|pm))?\\s+(?:to\\s+)?(.+)$",
+            "^remind me (?:at )?("+TIME+"(?:\\s+and\\s+(?:at )?"+TIME+")*)\\s+(?:to\\s+)?(.+)$",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern TIME_PART = Pattern.compile(
+            "^(\\d{1,2}):(\\d{2})(?:\\s*(am|pm))?$", Pattern.CASE_INSENSITIVE);
     private final Store store;
     private final Reminders reminders;
     private final Clock clock;
@@ -44,20 +47,39 @@ public final class CommandEngine {
         }
         Matcher m = REMIND.matcher(text);
         if (m.matches()) {
-            int hours = Integer.parseInt(m.group(1)), minutes = Integer.parseInt(m.group(2));
-            String meridiem = m.group(3);
-            if (minutes > 59 || (meridiem == null && hours > 23) ||
-                    (meridiem != null && (hours < 1 || hours > 12)))
-                return "That time is invalid. Try 16:20 or 4:20 pm.";
-            if (meridiem != null) hours = hours % 12 + (meridiem.equalsIgnoreCase("pm") ? 12 : 0);
+            String[] parts = m.group(1).split("(?i)\\s+and\\s+(?:at )?");
+            if (parts.length > 10) return "Please set at most ten reminders at a time.";
+            String message = m.group(2).trim();
+            if (message.toLowerCase(Locale.ROOT).startsWith("and "))
+                return "Please specify each reminder time explicitly.";
             ZonedDateTime now = ZonedDateTime.now(clock);
-            LocalDateTime local = now.toLocalDate().atTime(hours, minutes);
-            ZonedDateTime when = local.atZone(clock.getZone());
-            if (!when.toInstant().isAfter(now.toInstant()))
-                return "That time has passed today. Choose a later time.";
-            return reminders.schedule(m.group(4).trim(), when.toInstant())
-                    ? "Reminder set for " + when.toLocalTime() + "."
-                    : "I could not set the reminder. Check notification and exact alarm permission.";
+            Map<Instant,String> times = new LinkedHashMap<>();
+            // Validate the entire request before performing any scheduling.
+            for (String part : parts) {
+                Matcher tm = TIME_PART.matcher(part.trim());
+                if (!tm.matches()) return "That time is invalid.";
+                int hours = Integer.parseInt(tm.group(1)), minutes = Integer.parseInt(tm.group(2));
+                String meridiem = tm.group(3);
+                if (minutes > 59 || (meridiem == null && hours > 23) ||
+                        (meridiem != null && (hours < 1 || hours > 12)))
+                    return "That time is invalid. Try 16:20 or 4:20 pm.";
+                if (meridiem != null) hours = hours % 12 + (meridiem.equalsIgnoreCase("pm") ? 12 : 0);
+                LocalDateTime local = now.toLocalDate().atTime(hours, minutes);
+                List<ZoneOffset> offsets = clock.getZone().getRules().getValidOffsets(local);
+                if (offsets.size() != 1) return "That local time is ambiguous or unavailable. Choose another time.";
+                Instant when = local.toInstant(offsets.get(0));
+                if (!when.isAfter(now.toInstant()))
+                    return "That time has passed today. Choose a later time.";
+                times.put(when, local.toLocalTime().toString());
+            }
+            List<String> scheduled = new ArrayList<>(), failed = new ArrayList<>();
+            for (Map.Entry<Instant,String> time : times.entrySet()) {
+                (reminders.schedule(message, time.getKey()) ? scheduled : failed).add(time.getValue());
+            }
+            if (scheduled.isEmpty()) return "I could not set the reminder. Check notification and exact alarm permission.";
+            String result = (scheduled.size()==1 ? "Reminder set for " : "Reminders set for ")+String.join(", ",scheduled)+".";
+            if (!failed.isEmpty()) result += " Not set: "+String.join(", ",failed)+". Check permissions.";
+            return result;
         }
         return "I can save a note, read notes, add to a shopping list, or set a reminder. Try a supported command.";
     }
