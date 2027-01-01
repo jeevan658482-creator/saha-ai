@@ -63,6 +63,9 @@ Permission status shows current overlay, microphone, notifications/channel, exac
 Manage items → Reminders also provides a date/time form and cancellation of one explicitly selected reminder, even if several reminders have the same time. Ambiguous or invalid local times are rejected.
 Open Memories → Manage items to edit a saved note or shopping entry, delete one note, or mark a selected purchase bought. Changes stay local and a stale list cannot overwrite newer voice entries. Deletion requires confirmation.
 
+## Paired offline memory transfer
+Connections → Device pairing allows two Saha devices to exchange ephemeral P-256 public invitations and compare the same verification code over a trusted channel. Confirm separately on both devices. The derived 256-bit memory key is wrapped by Android Keystore and never included in an invitation. Select Export to peer or Import from peer for an encrypted, authenticated note/list file. The recipient previews before merging; sequence and data commit together to block replay. Disconnect removes the local pairing key. This is user-driven file transfer, **not live account sync or automatic network transfer**. Reminders, chats, credentials and notifications never enter the payload.
+
 ## Offline memory transfer
 Use Memories → Transfer / backup to export an encrypted .sahabackup or preview and merge an imported file. Notes and shopping lists only, with a 12–128-character passphrase; no credentials, chats, reminders or notifications. Saha uses random salt, PBKDF2-HMAC-SHA256 (600,000 iterations), AES-256-GCM and explicit file-picker consent. Repeated imports merge exact entries without overwriting existing memory. This is manual file transfer, not continuous account sync. Keep the passphrase safe.
 

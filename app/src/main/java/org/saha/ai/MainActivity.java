@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private final int INK=0xff16332e, MUTED=0xff47675f, ACCENT=0xff316d66;
     private final ExecutorService localTrialWorker=Executors.newSingleThreadExecutor();
     private Future<?> localTask;
-    private static final int PICK_GGUF=402,PICK_LITERT=403,EXPORT_MEMORY=404,IMPORT_MEMORY=405;
+    private static final int PICK_GGUF=402,PICK_LITERT=403,EXPORT_MEMORY=404,IMPORT_MEMORY=405,EXPORT_PAIRED=406,IMPORT_PAIRED=407;
     private final ExecutorService backupWorker=Executors.newSingleThreadExecutor();
     private boolean backupBusy;
     private File modelDirectory(boolean liteRt){return new File(getNoBackupFilesDir(),liteRt?"litert-model-trial":"llama-model-trial");}
@@ -537,16 +537,104 @@ public class MainActivity extends Activity {
         return !trialAvailable(liteRt)?"Runtime not available":model.isFile()?"Imported "+modelSize(model.length())+"; quality not verified":"Runtime present; choose a model file";
     }
     private static String modelSize(long bytes){return String.format(java.util.Locale.ROOT,"%.1f MB",bytes/1_000_000.0);}
+    private void pairMenu(){
+        if(backupBusy){Toast.makeText(this,"A memory transfer is running.",Toast.LENGTH_SHORT).show();return;}
+        DevicePairStore store=new DevicePairStore(this);
+        if(!store.configured()){
+            new AlertDialog.Builder(this).setTitle("Pair another Saha device")
+                .setMessage("Open Device pairing on both devices. Exchange public invitations, then compare the identical verification code in person or over a trusted channel. No server, account or background sync is used.")
+                .setPositiveButton("Begin pairing",(d,w)->beginPairing()).setNegativeButton("Close",null).show();return;
+        }
+        new AlertDialog.Builder(this).setTitle("Locally confirmed peer")
+            .setMessage("Transfer encrypted notes and shopping lists through a file. The peer must confirm pairing separately. There is no live account sync, no automatic sending and no reminder transfer.")
+            .setPositiveButton("Export to peer",(d,w)->choosePaired(true))
+            .setNeutralButton("Import from peer",(d,w)->choosePaired(false))
+            .setNegativeButton("Manage pairing",(d,w)->new AlertDialog.Builder(this).setTitle("Device pairing")
+                .setItems(new String[]{"Disconnect peer"},(x,y)->new AlertDialog.Builder(this).setTitle("Disconnect paired device?")
+                    .setMessage("This removes the local pairing key. Existing notes and lists stay on this phone. The other device must disconnect separately.")
+                    .setPositiveButton("Disconnect",(a,b)->Toast.makeText(this,store.disconnect()?"Local peer disconnected.":"Could not disconnect peer.",Toast.LENGTH_LONG).show())
+                    .setNegativeButton("Keep pairing",null).show()).setNegativeButton("Close",null).show()).show();
+    }
+    private void beginPairing(){
+        final org.saha.ai.core.DevicePairing pairing;
+        try{pairing=org.saha.ai.core.DevicePairing.begin();}
+        catch(Exception e){Toast.makeText(this,"Secure pairing is not available.",Toast.LENGTH_LONG).show();return;}
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+        panel.addView(text("1. Give this public invitation to the other device:",14,INK));
+        TextView invite=text(pairing.invitation(),13,INK);invite.setTextIsSelectable(true);panel.addView(invite);
+        panel.addView(text("2. Enter the other device's public invitation:",14,INK));
+        EditText peer=new EditText(this);peer.setHint("SAHA1.…");peer.setMaxLines(4);panel.addView(peer);
+        TextView warning=text("Do not confirm unless both devices display the same verification code.",13,MUTED);panel.addView(warning);
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Exchange public invitations").setView(scroll)
+            .setPositiveButton("Compare code",null).setNegativeButton("Cancel",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            final org.saha.ai.core.DevicePairing.Pair pair;
+            try{pair=pairing.derive(peer.getText().toString().trim());}
+            catch(Exception ex){warning.setText("Invalid invitation. Use the other Saha device's current public invitation.");return;}
+            dialog.dismiss();
+            new AlertDialog.Builder(this).setTitle("Verify both device codes")
+                .setMessage(pair.verification()+"\n\nCompare this code on the other device over a trusted channel. Confirm only if both codes match exactly.")
+                .setPositiveButton("Codes match",(x,y)->{
+                    boolean saved=new DevicePairStore(this).saveConfirmed(pair);
+                    Toast.makeText(this,saved?"Local pairing confirmed. Confirm separately on the other device.":"Pairing could not be saved.",Toast.LENGTH_LONG).show();
+                }).setNegativeButton("Do not pair",null).show();
+        }));dialog.show();
+    }
+    private void choosePaired(boolean export){
+        Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(export?"application/octet-stream":"*/*");
+        if(export)intent.putExtra(Intent.EXTRA_TITLE,"Saha-peer-memory.sahapeer");
+        try{startActivityForResult(intent,export?EXPORT_PAIRED:IMPORT_PAIRED);}
+        catch(ActivityNotFoundException e){Toast.makeText(this,"File picker unavailable.",Toast.LENGTH_LONG).show();}
+    }
+    private void pairedTransfer(Uri uri,boolean export){
+        if(backupBusy)return;backupBusy=true;
+        backupWorker.submit(()->{
+            DevicePairStore pairing=new DevicePairStore(this);LocalStore memory=new LocalStore(this);
+            try{
+                DevicePairStore.Peer peer=pairing.current();if(peer==null)throw new java.security.GeneralSecurityException("No confirmed peer");
+                if(export){
+                    long sequence=pairing.nextSent(peer);
+                    byte[] encrypted=org.saha.ai.core.MemoryTransfer.seal(memory.snapshot(),peer.key(),peer.localId(),peer.peerId(),sequence);
+                    if(!pairing.matches(peer))throw new java.security.GeneralSecurityException("Pair changed");
+                    try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new java.io.IOException();out.write(encrypted);}
+                    runOnUiThread(()->finishBackup("Encrypted peer file saved. Transfer it to the paired device yourself."));
+                }else{
+                    byte[] data;try(InputStream in=getContentResolver().openInputStream(uri);java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+                        if(in==null)throw new java.io.IOException();byte[] chunk=new byte[4096];int n;
+                        while((n=in.read(chunk))!=-1){if(out.size()+n>600*1024)throw new java.io.IOException("File too large");out.write(chunk,0,n);}data=out.toByteArray();
+                    }
+                    var received=org.saha.ai.core.MemoryTransfer.open(data,peer.key(),peer.peerId(),peer.localId(),memory.received(peer.localId(),peer.peerId()));
+                    runOnUiThread(()->{backupBusy=false;if(!isDestroyed()&&!isFinishing())previewPaired(peer,received);});
+                }
+            }catch(Exception e){runOnUiThread(()->finishBackup(export?"Peer export failed. Check pairing and file location.":"Peer import rejected: wrong peer, old/replayed file or invalid data. Nothing changed."));}
+        });
+    }
+    private void previewPaired(DevicePairStore.Peer peer,org.saha.ai.core.MemoryTransfer.Received received){
+        var snapshot=received.snapshot();
+        TextView details=text("Notes ("+snapshot.notes().size()+")\n"+String.join("\n",snapshot.notes())+"\n\nShopping ("+snapshot.shopping().size()+")\n"+String.join("\n",snapshot.shopping()),14,INK);
+        ScrollView scroll=new ScrollView(this);scroll.addView(details);
+        new AlertDialog.Builder(this).setTitle("Review verified peer memory").setView(scroll)
+            .setPositiveButton("Merge without overwriting",(d,w)->{
+                if(backupBusy)return;backupBusy=true;
+                backupWorker.submit(()->{
+                    boolean ok=new DevicePairStore(this).whileCurrent(peer,()->new LocalStore(this).mergePaired(received,peer.localId(),peer.peerId()));
+                    runOnUiThread(()->finishBackup(ok?"Peer notes and shopping merged; replay blocked.":"Pair or sequence changed. Nothing merged."));
+                });
+            }).setNegativeButton("Cancel",null).show();
+    }
     private void connectionsOverview(){
         ConnectionSettings c=new ConnectionSettings(this);
         LocalEnginePreferences prefs=new LocalEnginePreferences(this);
         String detail="HTTPS AI • "+(c.isEnabled()?c.model()+" • "+c.status():"Disconnected")+
             "\n\nLocal model candidate • "+prefs.selected().displayLabel()+
             "\nllama.cpp: "+localModelStatus(false)+"\nLiteRT-LM: "+localModelStatus(true)+"\nMLC LLM: evaluation only (not connected)"+
-            "\n\nDevice pairing • Not connected\nEncrypted transfer is available in Memories. Live account sync is not connected.";
-        TextView content=text(detail,15,INK);ScrollView scroll=new ScrollView(this);scroll.addView(content);
-        new AlertDialog.Builder(this).setTitle("Connections").setView(scroll)
-            .setPositiveButton("Configure HTTPS AI",(d,w)->connectionDialog()).setNeutralButton("Local engine",(d,w)->localEngineMenu()).setNegativeButton("Close",null).show();
+            "\n\nDevice pairing • "+(new DevicePairStore(this).configured()?"Locally confirmed peer":"Not connected")+"\nManual encrypted transfer only. Live account sync is not connected.";
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.addView(text(detail,15,INK));Button pairButton=new Button(this);pairButton.setText("Device pairing");content.addView(pairButton);ScrollView scroll=new ScrollView(this);scroll.addView(content);
+        AlertDialog connections=new AlertDialog.Builder(this).setTitle("Connections").setView(scroll)
+            .setPositiveButton("Configure HTTPS AI",(d,w)->connectionDialog()).setNeutralButton("Local engine",(d,w)->localEngineMenu()).setNegativeButton("Close",null).create();
+        pairButton.setOnClickListener(v->{connections.dismiss();pairMenu();});connections.show();
     }
     private void voiceDialog(){
         VoiceSettings prefs=new VoiceSettings(this);
@@ -661,6 +749,9 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==EXPORT_PAIRED||requestCode==IMPORT_PAIRED){
+            if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)pairedTransfer(data.getData(),requestCode==EXPORT_PAIRED);return;
+        }
         if(requestCode==EXPORT_MEMORY||requestCode==IMPORT_MEMORY){
             if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)backupPassword(data.getData(),requestCode==EXPORT_MEMORY);
             return;
