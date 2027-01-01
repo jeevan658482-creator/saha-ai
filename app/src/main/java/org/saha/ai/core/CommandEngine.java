@@ -29,6 +29,7 @@ public final class CommandEngine {
         default boolean alarm(String label,LocalTime time){return false;}
         default boolean showAlarms(){return false;}
         default boolean openZoom(){return false;}
+        default String openApp(String label){return "App opening is not available.";}
     }
     private static final Pattern ALARM = Pattern.compile(
         "^(?:set )?alarm(?: at)? ("+TIME+")(?:\\s+(.+))?$",Pattern.CASE_INSENSITIVE);
@@ -51,10 +52,16 @@ public final class CommandEngine {
         this.reminders = Objects.requireNonNull(reminders);
         this.clock = Objects.requireNonNull(clock);
     }
+    public static String stripGreeting(String text){
+        if(text==null)return null;
+        return text.trim().replaceFirst("(?i)^(?:hi|hey|hello)\\s+saha(?:\\s*[,!:]\\s*|\\s+|$)","").trim();
+    }
     public String handle(String raw) {
         if (raw == null || raw.trim().isEmpty()) return "I didn't catch that. Try again.";
         String text = raw.trim();
         if (text.length() > 2000) return "Please shorten that command.";
+        text=stripGreeting(text);
+        if(text.isEmpty())return "Hi! What can I do for you?";
         Matcher km=KREMIND.matcher(text);
         if(km.matches()){
             String date=km.group(1);
@@ -65,7 +72,7 @@ public final class CommandEngine {
         }
         String lower = text.toLowerCase(Locale.ROOT);
         if(lower.equals("help")||lower.equals("commands")||lower.equals("ಸಹಾಯ"))
-            return "Try: note buy milk; shopping list; read notes; remind me tomorrow at 16:20 to meeting; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; ask AI a question (only when connected).";
+            return "Try: note buy milk; shopping list; read notes; remind me tomorrow at 16:20 to meeting; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; ask AI a question (only when connected).";
         if (lower.equals("read notes") || lower.equals("what did i note") ||
                 lower.equals("ನೋಟ್ ಓದು") || lower.equals("ನಾನು ಏನು ಹೇಳಿದ್ದೆ") || lower.equals("ನೋಟ್ ಹೇಳು")) return read("notes");
         if (lower.equals("shopping list") || lower.equals("read shopping list") ||
@@ -94,6 +101,13 @@ public final class CommandEngine {
             return drafts!=null&&drafts.openZoom()
                 ?"Zoom opened. Create or schedule your meeting there; no meeting has been created by Saha."
                 :"Zoom could not be opened. No meeting was created.";
+        }
+        if(lower.equals("open")||lower.equals("open app"))return "Which app should I open?";
+        if(lower.startsWith("open ")){
+            String name=text.substring(5).trim();
+            if(name.toLowerCase(Locale.ROOT).startsWith("app "))name=name.substring(4).trim();
+            if(name.isEmpty()||name.length()>100||name.codePoints().anyMatch(Character::isISOControl))return "Please say an installed app name.";
+            return drafts==null?"App opening is not available.":drafts.openApp(name);
         }
         if(lower.startsWith("draft zoom link ")){
             String link=text.substring("draft zoom link ".length()).trim();

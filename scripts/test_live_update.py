@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Disposable emulator: actual app UI fetch, verify and install a published update.
+Never run on a personal phone. Uses a synthetic note and Android installer consent.
+"""
+import re, subprocess, time, xml.etree.ElementTree as E
+
+def adb(*args):
+    return subprocess.check_output(["adb",*args],text=True,stderr=subprocess.STDOUT)
+
+def xml():
+    try:
+        adb("shell","uiautomator","dump","/sdcard/saha-update-ui.xml")
+        return E.fromstring(adb("exec-out","cat","/sdcard/saha-update-ui.xml"))
+    except (subprocess.CalledProcessError,E.ParseError):return E.Element("hierarchy")
+
+def nodes(): return list(xml().iter("node"))
+
+def wait_for(predicate,seconds=35):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        match=next((n for n in nodes() if predicate(n)),None)
+        if match is not None:return match
+        time.sleep(1)
+    raise RuntimeError("Expected UI element not found")
+
+def tap(n):
+    b=list(map(int,re.findall(r"\d+",n.attrib["bounds"])))
+    adb("shell","input","tap",str((b[0]+b[2])//2),str((b[1]+b[3])//2))
+
+def matches(text,pkg=None):
+    return lambda n:n.get("text")==text and (pkg is None or n.get("package")==pkg)
+
+def visible(text,pkg=None):
+    return next((n for n in nodes() if matches(text,pkg)(n)),None)
+
+def scroll_find(text,pkg="org.saha.ai"):
+    size=adb("shell","wm","size")
+    w,h=map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
+    for _ in range(12):
+        found=visible(text,pkg)
+        if found is not None:return found
+        adb("shell","input","swipe",str(w//2),str(int(h*.80)),str(w//2),str(int(h*.25)),"400")
+    raise RuntimeError("Cannot find "+text)
+
+def version():
+    return int(re.search(r"\bversionCode=(\d+)",adb("shell","dumpsys","package","org.saha.ai")).group(1))
+
+def launch():
+    adb("shell","am","start","-n","org.saha.ai/.MainActivity")
+
+def note(command):
+    field=wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai")
+    tap(field);adb("shell","input","keyevent","KEYCODE_MOVE_END")
+    adb("shell","input","text",command.replace(" ","%s"))
+    if "mInputShown=true" in adb("shell","dumpsys","input_method"):
+        adb("shell","input","keyevent","KEYCODE_BACK")
+    tap(scroll_find("Run typed command"))
+
+if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
+    raise SystemExit("Disposable emulator only")
+assert version()==9,"old version installed"
+adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
+# Seed while offline (or dismiss the auto-check if it raced).
+adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
+launch()
+wait_for(matches("Saha AI","org.saha.ai"))
+later=visible("Later","org.saha.ai")
+if later is not None:tap(later)
+note("note saha-live-upgrade-marker")
+wait_for(lambda n:"I noted: saha-live-upgrade-marker" in n.get("text",""))
+adb("shell","svc","wifi","enable");adb("shell","svc","data","enable")
+time.sleep(6)
+tap(scroll_find("Check for updates"))
+wait_for(matches("Saha AI update available","org.saha.ai"),90)
+tap(wait_for(matches("Update","org.saha.ai")))
+# Explicit confirmation in Android's package installer, not adb install.
+approve=wait_for(lambda n:n.get("text") in ("Update","Install") and "packageinstaller" in n.get("package",""),120)
+tap(approve)
+end=time.monotonic()+120
+while time.monotonic()<end and version()!=10:time.sleep(2)
+assert version()==10,"new version installed through app"
+adb("shell","am","force-stop","org.saha.ai");launch()
+wait_for(matches("Saha AI","org.saha.ai"))
+note("read notes")
+wait_for(lambda n:"saha-live-upgrade-marker" in n.get("text",""))
+print("SAHA_LIVE_UPDATE_PASS version 9 -> 10; verified installer and retained note")

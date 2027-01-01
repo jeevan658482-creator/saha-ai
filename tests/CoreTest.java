@@ -71,12 +71,17 @@ class CoreTest {
             public boolean alarm(String label,LocalTime time){drafts.add("ALARM:"+time+":"+label);return true;}
             public boolean showAlarms(){drafts.add("ALARM_LIST");return true;}
             public boolean openZoom(){drafts.add("ZOOM_OPEN");return true;}
+            public String openApp(String label){return "Opened "+label;}
         };
         CommandEngine e3=new CommandEngine(store,new CommandEngine.Reminders(){
             public boolean schedule(String m,Instant t){return true;}
             public List<String> list(){return List.of("Jan 1 16:20 meeting");}
             public String cancelAt(Instant t){return t.equals(Instant.parse("2027-01-01T10:50:00Z"))?"Reminder cancelled.":"No matching reminder.";}
         },clock,actions);
+        check(e3.handle("Hi Saha, open Calendar").equals("Opened Calendar"),"wake greeting and calendar");
+        check(e3.handle("open app Settings").equals("Opened Settings"),"generic app label");
+        check(e3.handle("open app").contains("Which app"),"missing app");
+        check(e3.handle("Hey Saha").startsWith("Hi!"),"greeting only");
         check(e3.handle("ನೋಟ್ ಮಾಡಿಕೋ ಹಾಲು").contains("ಹಾಲು"),"Kannada alternate");
         check(e3.handle("ನಾನು ಏನು ಹೇಳಿದ್ದೆ").contains("ಹಾಲು"),"Kannada recall");
         check(e3.handle("ತರಕಾರಿ ಲಿಸ್ಟ್ ಕ್ಯಾರೆಟ್ 1 ಕೆಜಿ").contains("ಕ್ಯಾರೆಟ್"),"Kannada quantity");

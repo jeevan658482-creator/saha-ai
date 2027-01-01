@@ -1,0 +1,58 @@
+name: Live in-app update test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified published base and manifest
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/jeevan658482-creator/saha-ai/releases/download/v0.8.0"
+          curl -fsSL "$BASE/Saha-AI.apk" -o "$RUNNER_TEMP/base.apk"
+          curl -fsSL "$BASE/saha-update.json" -o "$RUNNER_TEMP/base.json"
+          jq -e '.packageName=="org.saha.ai" and .versionCode==9 and .versionName=="0.8.0"' "$RUNNER_TEMP/base.json"
+          echo "$(jq -er .sha256 "$RUNNER_TEMP/base.json")  $RUNNER_TEMP/base.apk" | sha256sum -c -
+          curl -fsSL "https://github.com/jeevan658482-creator/saha-ai/releases/latest/download/saha-update.json" -o "$RUNNER_TEMP/latest.json"
+          jq -e '.packageName=="org.saha.ai" and .versionCode==10 and .versionName=="0.8.1"' "$RUNNER_TEMP/latest.json"
+          [[ "$(jq -er .signerSha256 "$RUNNER_TEMP/base.json")" == "$(jq -er .signerSha256 "$RUNNER_TEMP/latest.json")" ]]
+      - name: Start fresh API 35 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm || { echo "KVM unavailable on this runner"; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$MANAGER" ]]; then
+            MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -1)"
+          fi
+          test -x "$MANAGER" || { echo "Android SDK manager not found"; exit 1; }
+          TOOLS="$(dirname "$MANAGER")"
+          "$MANAGER" --sdk_root="$SDK" --install "system-images;android-35;google_apis;x86_64" "emulator" "platform-tools"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          printf "%s\n" "$SDK/platform-tools" "$SDK/emulator" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/saha-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | "$TOOLS/avdmanager" create avd --force --name saha-smoke --package "system-images;android-35;google_apis;x86_64"
+          nohup "$SDK/emulator/emulator" -avd saha-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/saha-emulator.log" 2>&1 &
+          timeout 360 adb wait-for-device
+          timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 3; done'
+          adb shell input keyevent 82
+      - name: Test real app-driven update
+        run: |
+          set -euo pipefail
+          adb install "$RUNNER_TEMP/base.apk"
+          python3 scripts/test_live_update.py | tee "$RUNNER_TEMP/saha-live-update.log"
+          grep -q SAHA_LIVE_UPDATE_PASS "$RUNNER_TEMP/saha-live-update.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Saha-live-update-logs
+          path: ${{ runner.temp }}/saha-live-update.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -2,6 +2,9 @@ package org.saha.ai;
 
 import android.app.Activity;
 import android.content.*;
+import android.content.pm.*;
+import android.provider.Settings;
+import java.util.*;
 import android.provider.CalendarContract;
 import android.provider.AlarmClock;
 import java.time.LocalTime;
@@ -31,6 +34,29 @@ final class AndroidActions implements CommandEngine.DraftActions {
             .putExtra(AlarmClock.EXTRA_MINUTES,time.getMinute())
             .putExtra(AlarmClock.EXTRA_MESSAGE,label)
             .putExtra(AlarmClock.EXTRA_SKIP_UI,false));
+    }
+    @Override public String openApp(String name){
+        String label=name.trim();
+        if(label.equalsIgnoreCase("Settings"))return open(new Intent(Settings.ACTION_SETTINGS))?"Settings open requested.":"Settings could not be opened.";
+        if(label.equalsIgnoreCase("Calendar")){
+            Intent calendar=Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_CALENDAR);
+            if(open(calendar))return "Calendar open requested.";
+        }
+        PackageManager pm=context.getPackageManager();
+        Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        Map<String,ResolveInfo> matches=new LinkedHashMap<>();
+        for(ResolveInfo info:pm.queryIntentActivities(launcher,0)){
+            if(info.activityInfo==null||info.activityInfo.packageName.equals(context.getPackageName()))continue;
+            CharSequence item=info.loadLabel(pm);
+            if(item!=null&&item.toString().trim().equalsIgnoreCase(label))
+                matches.putIfAbsent(info.activityInfo.packageName,info);
+        }
+        if(matches.size()>1)return "More than one app has that name. No app opened.";
+        if(matches.isEmpty())return "No installed launchable app named "+label+" was found.";
+        ResolveInfo info=matches.values().iterator().next();
+        Intent target=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(new ComponentName(info.activityInfo.packageName,info.activityInfo.name));
+        return open(target)?label+" open requested.":label+" could not be opened.";
     }
     @Override public boolean openZoom(){
         Intent launch=context.getPackageManager().getLaunchIntentForPackage("us.zoom.videomeetings");

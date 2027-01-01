@@ -17,7 +17,7 @@ final class AssistantDispatcher implements AutoCloseable {
     AssistantDispatcher(Context context,CommandEngine commands){this.commands=commands;connection=new ConnectionSettings(context);}
     void dispatch(String command,Consumer<String> result){
         if(closed)return;
-        String question=EndpointPolicy.explicitQuestion(command);
+        String question=EndpointPolicy.explicitQuestion(command==null||command.length()>2000?command:CommandEngine.stripGreeting(command));
         if(question==null){result.accept(commands.handle(command));return;}
         if(!connection.isEnabled()){result.accept("AI is not connected. Set a connection first. Notes and reminders still work.");return;}
         if(pending!=null&&!pending.isDone()){result.accept("An AI question is already in progress.");return;}

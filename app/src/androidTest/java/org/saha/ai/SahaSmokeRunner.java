@@ -220,6 +220,18 @@ public class SahaSmokeRunner extends Instrumentation {
             check(org.saha.ai.core.MemoryTransfer.open(memoryEnvelope,syntheticKey,"emulator-phone","emulator-peer",0).snapshot().equals(syntheticMemory),"Android AES-GCM synthetic memory round-trip");
             verifyAwakeReminder(target);
             verifyOverlay(target,b);
+            runOnMainSync(()->{command(b,"Hi Saha, open app no-such-synthetic-app");check(hasText(b,"No installed launchable app"),"missing app reports failure");});
+            runOnMainSync(()->{command(b,"Hi Saha, open Settings");check(hasText(b,"Settings open requested."),"explicit open Settings command accepted");});
+            long settingsDeadline=android.os.SystemClock.elapsedRealtime()+12000;
+            boolean settingsVisible=false;
+            while(android.os.SystemClock.elapsedRealtime()<settingsDeadline&&!settingsVisible){
+                try(android.os.ParcelFileDescriptor.AutoCloseInputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(getUiAutomation().executeShellCommand("dumpsys activity activities"))){
+                    String dump=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+                    settingsVisible=dump.lines().anyMatch(line->line.contains("ResumedActivity")&&line.contains("com.android.settings"));
+                }
+                if(!settingsVisible)Thread.sleep(300);
+            }
+            check(settingsVisible,"Settings app truly became foreground");
             result.putString("stream","\nSAHA_SMOKE_PASS "+checks+" checks\n");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable error){
