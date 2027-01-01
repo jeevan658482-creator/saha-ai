@@ -116,6 +116,19 @@ public class SahaSmokeRunner extends Instrumentation {
             // Never execute the synthetic smoke suite on an ordinary user's physical device.
             if(!android.os.Build.FINGERPRINT.contains("generic")&&!android.os.Build.FINGERPRINT.contains("sdk_gphone"))
                 throw new IllegalStateException("This smoke runner requires an Android emulator.");
+            if("llama-fixture".equals(mode)){
+                check(target.getPackageName().endsWith(".llamatrial"),"separate trial package");
+                check(LlamaTrialNative.available(),"JNI native library loaded");
+                java.io.File fixture=new java.io.File(target.getCacheDir(),"saha-smoke-fixture.gguf");
+                java.io.File directory=new java.io.File(target.getNoBackupFilesDir(),"llama-model-trial");
+                try(java.io.FileInputStream in=new java.io.FileInputStream(fixture)){
+                    check(org.saha.ai.core.LocalModelImport.copyGguf(in,directory,1048576)>4,"generated fixture imported");
+                }
+                String answer=LlamaTrialNative.infer(directory,new java.io.File(directory,"chosen-model.gguf"),"Synthetic local test");
+                check(answer.trim().matches("A+"),"JNI returned expected synthetic tokens");
+                result.putString("stream","\nSAHA_LLAMA_FIXTURE_PASS "+checks+" checks; untrained fixture only\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
             if("doze-pair".equals(mode)||"reboot".equals(mode)){
                 check(target.getSystemService(NotificationManager.class).areNotificationsEnabled(),"notification permission");
                 check(target.getSystemService(AlarmManager.class).canScheduleExactAlarms(),"exact alarm permission");
