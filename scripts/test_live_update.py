@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==21,"old version installed"
+assert version()==22,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -105,9 +105,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=22:time.sleep(2)
-assert version()==22,"new version installed through app"
-print("Installed version 22 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=23:time.sleep(2)
+assert version()==23,"new version installed through app"
+print("Installed version 23 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -160,6 +160,9 @@ print("Direct reminder management and creation control visible.",flush=True)
 tap(wait_for(matches("Close","org.saha.ai")))
 scroll_until(matches("Ask local","org.saha.ai"))
 print("Local chat control visible after in-app update.",flush=True)
+tap(scroll_until(matches("Stop online AI request","org.saha.ai"),prefer_up=True))
+scroll_until(matches("No online AI request is running.","org.saha.ai"),prefer_up=True)
+print("Idle online Stop control verified without any network request.",flush=True)
 local_options=("Include recent local AI turns (local only)","Include recent notes and shopping (local only)")
 def check_context(expected):
     for label in local_options:
@@ -268,4 +271,4 @@ wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
 tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
 wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Saved engine report screen honestly shows no completed run.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 21 -> 22; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset and benchmark history UI")
+print("SAHA_LIVE_UPDATE_PASS version 22 -> 23; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI and idle online Stop control")
