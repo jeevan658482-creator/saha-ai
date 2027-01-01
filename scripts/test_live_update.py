@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==19,"old version installed"
+assert version()==20,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -105,9 +105,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=20:time.sleep(2)
-assert version()==20,"new version installed through app"
-print("Installed version 20 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=21:time.sleep(2)
+assert version()==21,"new version installed through app"
+print("Installed version 21 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -155,6 +155,26 @@ print("Direct reminder management and creation control visible.",flush=True)
 tap(wait_for(matches("Close","org.saha.ai")))
 scroll_until(matches("Ask local","org.saha.ai"))
 print("Local chat control visible after in-app update.",flush=True)
+local_options=("Include recent local AI turns (local only)","Include recent notes and shopping (local only)")
+def check_context(expected):
+    for label in local_options:
+        box=scroll_until(matches(label,"org.saha.ai"),prefer_up=True)
+        assert box.get("checked")==expected, f"Unexpected consent state for {label}"
+def opt_in_context():
+    for label in local_options:
+        box=scroll_until(matches(label,"org.saha.ai"),prefer_up=True)
+        assert box.get("checked")=="false"
+        tap(box)
+    check_context("true")
+check_context("false")
+opt_in_context()
+note("ask local",prefer_up=True)
+check_context("false")
+opt_in_context()
+note("help",prefer_up=True)
+check_context("false")
+print("Local history/memory consent default off and reset on invalid/local tools requests.",flush=True)
+
 scroll_until(matches("Installed apps","org.saha.ai"),prefer_up=True)
 print("Installed apps control visible after in-app update.",flush=True)
 scroll_until(matches("Settings & permissions","org.saha.ai"))
@@ -243,4 +263,4 @@ wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
 tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
 wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Saved engine report screen honestly shows no completed run.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 19 -> 20; retained notes, independent pairing, Wi-Fi consent and benchmark history UI")
+print("SAHA_LIVE_UPDATE_PASS version 20 -> 21; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset and benchmark history UI")
