@@ -1,0 +1,18 @@
+# Reference only: renamed configuration and explicit owner approval are required to deploy.
+# Keep the account on its free plan and do not enable overage or paid services.
+name = "saha-ai-private-example"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+[vars]
+SAHA_ENABLE_AI = "false"
+# AI_MODEL = "<one approved model identifier>"
+MAX_REQUESTS_PER_DAY = "20"
+[ai]
+binding = "AI"
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "DailyQuota"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DailyQuota"]

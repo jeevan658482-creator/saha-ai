@@ -28,3 +28,11 @@ Implemented: initial native Android source, foreground floating control, determi
 - Multi-time reminder command supports up to ten explicit future times today, validates all times first, deduplicates, and reports partial scheduling failures honestly.
 - Private reminder records are now persisted and rearmed on boot, app update, exact-alarm permission restoration, and setup-screen resume; overdue records notify as missed when notifications are available.
 - 30 pure Java core checks passed; Android SDK 35 compilation, resource link, dex and debug APK signature verified. No physical-device validation yet; Android/OEM background and permission behavior remains to be tested.
+
+### Development build 0.3.0
+- Reminder query and unambiguous cancellation by time; extra Kannada note/shopping aliases.
+- WhatsApp draft and calendar event draft through native app intents; user must select recipient and send, or review and save. No WhatsApp reading or direct group selection at this stage.
+- Explicit HTTPS AI endpoint configuration with encrypted token storage, separate self-hosted/managed edition flags, no redirect/fallback. Only "ask AI ..." sends the requested text. No notes or conversation history automatically sent.
+- Managed endpoint scaffold with owner-token check, request body limits, serialized daily request quota and model allowlist. Disabled by default; no provider selected, deployed or used. Free compute allocation must be enforced by account configuration as well.
+- 48 Android core checks, 10 server tests and Android debug APK packaging/signature checks passed. GitHub CI uploads an APK artifact; CI debug signing keys may differ between runners, so use the private same-key test APK for upgrades or a CI APK only for a fresh install.
+- Physical-device runtime testing, WhatsApp read access, Zoom link creation, cross-device sync, managed backend deployment, subscriptions and website remain pending; do not claim completion.

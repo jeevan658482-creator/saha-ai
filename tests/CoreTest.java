@@ -50,6 +50,34 @@ class CoreTest {
         CommandEngine partial=new CommandEngine(store,(m,t)->t.equals(Instant.parse("2027-01-01T10:50:00Z")),clock);
         String response=partial.handle("remind me at 16:20 and 16:25 to meeting");
         check(response.contains("Reminder set for 16:20")&&response.contains("Not set: 16:25"),"honest partial failure");
+        List<String> drafts=new ArrayList<>();
+        CommandEngine.DraftActions actions=new CommandEngine.DraftActions(){
+            public boolean whatsapp(String msg){drafts.add("WA:"+msg);return true;}
+            public boolean calendar(String title,Instant s,Instant e){drafts.add("CAL:"+title);return true;}
+        };
+        CommandEngine e3=new CommandEngine(store,new CommandEngine.Reminders(){
+            public boolean schedule(String m,Instant t){return true;}
+            public List<String> list(){return List.of("Jan 1 16:20 meeting");}
+            public String cancelAt(Instant t){return t.equals(Instant.parse("2027-01-01T10:50:00Z"))?"Reminder cancelled.":"No matching reminder.";}
+        },clock,actions);
+        check(e3.handle("ನೋಟ್ ಮಾಡಿಕೋ ಹಾಲು").contains("ಹಾಲು"),"Kannada alternate");
+        check(e3.handle("ನಾನು ಏನು ಹೇಳಿದ್ದೆ").contains("ಹಾಲು"),"Kannada recall");
+        check(e3.handle("ತರಕಾರಿ ಲಿಸ್ಟ್ ಕ್ಯಾರೆಟ್ 1 ಕೆಜಿ").contains("ಕ್ಯಾರೆಟ್"),"Kannada quantity");
+        check(e3.handle("read reminders").contains("meeting"),"list reminders");
+        check(e3.handle("cancel reminder at 16:20").contains("cancelled"),"cancel exact");
+        check(e3.handle("cancel reminder at 24:20").contains("Invalid"),"cancel invalid");
+        check(e3.handle("draft whatsapp hello").contains("tap Send yourself")&&drafts.get(0).equals("WA:hello"),"draft only");
+        check(e3.handle("calendar event 16:20 to 16:25 meeting").contains("tap Save")&&drafts.get(1).equals("CAL:meeting"),"calendar draft");
+        check(e3.handle("calendar event 16:25 to 16:20 bad").contains("end after start"),"calendar invalid");
+        check(drafts.size()==2,"only valid handoffs");
+        check(org.saha.ai.core.EndpointPolicy.explicitQuestion("ask ai hello").equals("hello"),"explicit AI");
+        check(org.saha.ai.core.EndpointPolicy.explicitQuestion("note private") == null,"notes never sent");
+        check(org.saha.ai.core.EndpointPolicy.explicitQuestion("what is weather")==null,"no silent fallback");
+        check(org.saha.ai.core.EndpointPolicy.validate("https://ai.example.com/v1/chat/completions").getHost().equals("ai.example.com"),"HTTPS endpoint");
+        for(String url:List.of("http://ai.example.com/v1/chat/completions","https://user:pw@ai.example.com/v1/chat/completions","https://ai.example.com/v1/chat/completions?token=x","https://ai.example.com/other")){
+            boolean rejected=false;try{org.saha.ai.core.EndpointPolicy.validate(url);}catch(IllegalArgumentException ex){rejected=true;}
+            check(rejected,"reject insecure/invalid endpoint");
+        }
         System.out.println(testCount+" core checks passed.");
     }
 }

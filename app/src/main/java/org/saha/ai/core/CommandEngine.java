@@ -12,6 +12,8 @@ public final class CommandEngine {
     }
     public interface Reminders {
         boolean schedule(String message, Instant when);
+        default List<String> list(){ return Collections.emptyList(); }
+        default String cancelAt(Instant when){ return "No matching reminder."; }
     }
     private static final String TIME = "\\d{1,2}:\\d{2}(?:\\s*(?:am|pm))?";
     private static final Pattern REMIND = Pattern.compile(
@@ -19,10 +21,22 @@ public final class CommandEngine {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern TIME_PART = Pattern.compile(
             "^(\\d{1,2}):(\\d{2})(?:\\s*(am|pm))?$", Pattern.CASE_INSENSITIVE);
+    public interface DraftActions {
+        boolean whatsapp(String message);
+        boolean calendar(String title, Instant start, Instant end);
+    }
+    private final DraftActions drafts;
+    private static final Pattern CALENDAR = Pattern.compile(
+        "^calendar (?:event )?(?:at )?(\\d{1,2}:\\d{2})\\s+to\\s+(\\d{1,2}:\\d{2})\\s+(.+)$",Pattern.CASE_INSENSITIVE);
+    private static final Pattern CANCEL = Pattern.compile("^cancel reminder(?: at)? (\\d{1,2}:\\d{2})$",Pattern.CASE_INSENSITIVE);
     private final Store store;
     private final Reminders reminders;
     private final Clock clock;
     public CommandEngine(Store store, Reminders reminders, Clock clock) {
+        this(store,reminders,clock,null);
+    }
+    public CommandEngine(Store store, Reminders reminders, Clock clock, DraftActions drafts) {
+        this.drafts=drafts;
         this.store = Objects.requireNonNull(store);
         this.reminders = Objects.requireNonNull(reminders);
         this.clock = Objects.requireNonNull(clock);
@@ -33,14 +47,44 @@ public final class CommandEngine {
         if (text.length() > 2000) return "Please shorten that command.";
         String lower = text.toLowerCase(Locale.ROOT);
         if (lower.equals("read notes") || lower.equals("what did i note") ||
-                lower.equals("ನೋಟ್ ಓದು")) return read("notes");
+                lower.equals("ನೋಟ್ ಓದು") || lower.equals("ನಾನು ಏನು ಹೇಳಿದ್ದೆ") || lower.equals("ನೋಟ್ ಹೇಳು")) return read("notes");
         if (lower.equals("shopping list") || lower.equals("read shopping list") ||
-                lower.equals("ತರಕಾರಿ ಪಟ್ಟಿ")) return read("shopping");
+                lower.equals("ತರಕಾರಿ ಪಟ್ಟಿ") || lower.equals("ತರಕಾರಿ ಲಿಸ್ಟ್")) return read("shopping");
+        if (lower.equals("read reminders") || lower.equals("reminders") || lower.equals("ರಿಮೈಂಡರ್ ಹೇಳು")) {
+            List<String> list=reminders.list();
+            return list.isEmpty()?"No saved reminders.":String.join("; ",list);
+        }
+        Matcher cancel=CANCEL.matcher(text);
+        if(cancel.matches()){
+            Instant when=parseToday24(cancel.group(1));
+            return when==null?"Invalid or ambiguous time.":reminders.cancelAt(when);
+        }
+        if(lower.startsWith("draft whatsapp ")) {
+            String message=text.substring("draft whatsapp ".length()).trim();
+            if(message.isEmpty()) return "What should the WhatsApp draft say?";
+            return drafts!=null && drafts.whatsapp(message)
+                ? "WhatsApp draft opened. Choose the recipient and tap Send yourself."
+                : "I could not open WhatsApp. No message was sent.";
+        }
+        Matcher calendar=CALENDAR.matcher(text);
+        if(calendar.matches()){
+            Instant start=parseToday24(calendar.group(1)),end=parseToday24(calendar.group(2));
+            if(start==null||end==null||!start.isAfter(clock.instant())||!end.isAfter(start))
+                return "Use two valid future times today, with end after start.";
+            return drafts!=null && drafts.calendar(calendar.group(3).trim(),start,end)
+                ? "Calendar draft opened. Review and tap Save."
+                : "I could not open the calendar. No event was saved.";
+        }
         if (lower.startsWith("note ") || lower.startsWith("note:") ||
-                text.startsWith("ನೋಟ್ ಮಾಡು ")) {
-            String prefix = text.startsWith("ನೋಟ್ ಮಾಡು ") ? "ನೋಟ್ ಮಾಡು " : "note";
+                text.startsWith("ನೋಟ್ ಮಾಡು ") || text.startsWith("ನೋಟ್ ಮಾಡಿಕೋ ") ||
+                text.startsWith("ನೆನಪಿಟ್ಟುಕೋ ")) {
+            String prefix = text.startsWith("ನೋಟ್ ಮಾಡು ") ? "ನೋಟ್ ಮಾಡು " :
+                    text.startsWith("ನೋಟ್ ಮಾಡಿಕೋ ") ? "ನೋಟ್ ಮಾಡಿಕೋ " :
+                    text.startsWith("ನೆನಪಿಟ್ಟುಕೋ ") ? "ನೆನಪಿಟ್ಟುಕೋ " : "note";
             return save("notes", text.substring(prefix.length()).replaceFirst("^:", "").trim());
         }
+        if(text.startsWith("ತರಕಾರಿ ಲಿಸ್ಟ್ ")) return save("shopping",text.substring("ತರಕಾರಿ ಲಿಸ್ಟ್ ".length()).trim());
+        if(text.startsWith("ತರಕಾರಿ ಪಟ್ಟಿ ")) return save("shopping",text.substring("ತರಕಾರಿ ಪಟ್ಟಿ ".length()).trim());
         if (lower.startsWith("shopping ") || lower.startsWith("add to shopping list ")) {
             int length = lower.startsWith("shopping ") ? 9 : 21;
             return save("shopping", text.substring(length).trim());
@@ -82,6 +126,15 @@ public final class CommandEngine {
             return result;
         }
         return "I can save a note, read notes, add to a shopping list, or set a reminder. Try a supported command.";
+    }
+    private Instant parseToday24(String time){
+        try{
+            LocalTime t=LocalTime.parse(time,java.time.format.DateTimeFormatter.ofPattern("H:mm")
+                .withResolverStyle(java.time.format.ResolverStyle.STRICT));
+            LocalDateTime local=LocalDate.now(clock).atTime(t);
+            List<ZoneOffset> offsets=clock.getZone().getRules().getValidOffsets(local);
+            return offsets.size()==1 ? local.toInstant(offsets.get(0)) : null;
+        }catch(DateTimeException e){return null;}
     }
     private String save(String category, String value) {
         if (value.isEmpty()) return "What should I note?";

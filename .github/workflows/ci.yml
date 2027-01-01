@@ -15,4 +15,11 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - run: bash tests/run.sh
+      - run: node --test server/test/*.test.mjs
       - run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Saha-AI-debug-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -20,6 +20,7 @@ public class FloatingService extends Service implements RecognitionListener {
     private TextToSpeech voice;
     private boolean listening, ttsReady;
     private org.saha.ai.core.CommandEngine engine;
+    private AssistantDispatcher dispatcher;
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager nm=getSystemService(NotificationManager.class);
@@ -32,7 +33,8 @@ public class FloatingService extends Service implements RecognitionListener {
                 .setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build());
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
         engine=new org.saha.ai.core.CommandEngine(new LocalStore(this),
-            (message,when)->ReminderReceiver.schedule(this,message,when),Clock.systemDefaultZone());
+            ReminderReceiver.actions(this),Clock.systemDefaultZone(),new AndroidActions(this));
+        dispatcher=new AssistantDispatcher(this,engine);
         voice=new TextToSpeech(this,status->ttsReady=status==TextToSpeech.SUCCESS);
         if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
@@ -81,7 +83,7 @@ public class FloatingService extends Service implements RecognitionListener {
         if(!listening)return;
         finishListening();
         ArrayList<String> phrases=results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        speak(engine.handle(phrases==null||phrases.isEmpty()?null:phrases.get(0)));
+        if(dispatcher!=null)dispatcher.dispatch(phrases==null||phrases.isEmpty()?null:phrases.get(0),this::speak);
     }
     @Override public void onError(int error){if(listening){finishListening();speak("I didn't catch that. Try again.");}}
     @Override public void onReadyForSpeech(Bundle params){}
@@ -93,6 +95,7 @@ public class FloatingService extends Service implements RecognitionListener {
     @Override public void onEvent(int eventType,Bundle params){}
     @Override public android.os.IBinder onBind(Intent intent){return null;}
     @Override public void onDestroy(){
+        if(dispatcher!=null)dispatcher.close();
         if(recognizer!=null){recognizer.cancel();recognizer.destroy();}
         if(voice!=null){voice.stop();voice.shutdown();}
         if(wm!=null&&bubble!=null){try{wm.removeView(bubble);}catch(RuntimeException ignored){}}
