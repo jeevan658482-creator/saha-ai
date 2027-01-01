@@ -1,0 +1,17 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral(); maven { url "https://jitpack.io" } }
+}
+rootProject.name = 'saha-mlc-trial'
+include ':bridge'
+def generated = gradle.startParameter.projectProperties['mlcPackageDir']
+if (!generated) throw new GradleException('Supply -PmlcPackageDir=/absolute/path/to/approved/dist/lib/mlc4j. No model is downloaded automatically.')
+def supplied = file(generated)
+if (!supplied.isDirectory() || !new File(supplied, 'build.gradle').isFile() ||
+        !new File(supplied, 'output/tvm4j_core.jar').isFile() ||
+        !new File(supplied, 'output/arm64-v8a/libtvm4j_runtime_packed.so').isFile()) {
+    throw new GradleException('The supplied MLC Android model/runtime package is incomplete.')
+}
+include ':mlc4j'
+project(':mlc4j').projectDir = supplied

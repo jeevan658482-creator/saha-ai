@@ -1,0 +1,11 @@
+plugins { id 'com.android.library' }
+android {
+    namespace 'org.saha.ai.trial.mlc'
+    compileSdk 34
+    defaultConfig { minSdk 28 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies { implementation project(':mlc4j') }

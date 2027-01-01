@@ -38,3 +38,13 @@ MLC LLM must be evaluated with a chosen model's matching compiled Android librar
 The optional llama trial build now packages its native libraries separately under application ID `org.saha.ai.llamatrial` (Android 28+), keeping the normal APK small and allowing side-by-side tests. The setup screen can manually import a chosen GGUF with size/header checks and atomic replacement, then ask a local question in an isolated trial dialog. No automatic download, notes/history retrieval, or fallback to a remote provider. Real inference and phone performance still require an actual compatible licensed model. The standard APK reports the native library unavailable and does not offer model import.
 
 A tiny deterministic **untrained** GGUF fixture is generated from code only in CI. The optional APK’s synthetic emulator check imports the fixture, loads the native library and attempts the real JNI inference path, expecting printable synthetic tokens. This does not test accuracy, Kannada ability, useful model performance, or physical ARM hardware. No third-party model weights are downloaded.
+
+An MLC source-side trial adapter is prepared under `native/mlc` with an explicit build gate for an externally prepared, compatible `mlc4j` model/runtime package; it cannot auto-download or load a remote model. It remains uncompiled/unverified until a model is chosen and the package is built. This preserves all three candidates without claiming premature MLC support.
+
+## Candidate for a fair comparison (not selected or downloaded)
+Qwen3-0.6B has public formats for all three runtimes. Approximate listed downloads (decimal MB):
+- [ggml-org Qwen3-0.6B Q4_0 GGUF](https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/tree/main): 429 MB, Apache-2.0.
+- [LiteRT community Qwen3-0.6B no-think INT4](https://huggingface.co/litert-community/Qwen3-0.6B-int4/tree/main): 347 MB, Apache-2.0; check chosen runtime/version and metadata.
+- [MLC Qwen3-0.6B q4f16_0 weights](https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_0-MLC/tree/main): about 352 MB for the repository, plus the matching compiled model/runtime library. Confirm source and converted-weight license before using it in a distributable package.
+
+These are not interchangeable formats or identical quantization, and they do not establish Kannada quality or inference speed. Total model downloads alone would exceed 1 GB, so evaluate one at a time over Wi-Fi after the owner approves. Keep prompts, context and thinking setting as comparable as possible; do not interpret an untrained fixture or a model repository's claimed benchmark as the user's phone performance.
