@@ -84,3 +84,7 @@ The in-app composer has separate, unchecked local-only options for recent local 
 
 ### Search and rename private conversations
 Recent chats → Search chats searches saved titles, questions and replies locally, including Unicode text, without sending a search query to an AI provider. Manage history → Rename current chat changes only the saved title, not its messages. History is limited to 20 recent conversations, up to 30 turns each; it is not a permanent archive. Use the individual or all-history deletion controls when needed.
+
+
+### Stop an online request
+The composer has a Stop online AI request action. It cancels local waiting, requests transport shutdown off the UI thread, and prevents a late reply from being saved or spoken. A request already transmitted may still be processed by the configured provider; stopping does not promise remote cancellation or deletion. Floating-service Stop also cancels its pending online request.
