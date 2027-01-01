@@ -415,6 +415,16 @@ class CoreTest {
             try{org.saha.ai.core.ChatSearch.validateTitle(bad);throw new AssertionError("invalid title accepted");}
             catch(IllegalArgumentException expected){check(true,"invalid title rejected");}
         }
+        var cancelBefore=new org.saha.ai.core.RequestCancellation();
+        check(cancelBefore.cancel()==null&&cancelBefore.cancelled()&&!cancelBefore.attach(()->{}),"cancel before connection blocks later registration");
+        var cancelDuring=new org.saha.ai.core.RequestCancellation();var abortCount=new java.util.concurrent.atomic.AtomicInteger();
+        check(cancelDuring.attach(abortCount::incrementAndGet),"one abort attached");
+        Runnable stop=cancelDuring.cancel();
+        check(stop!=null&&cancelDuring.cancelled(),"active abort returned outside lock");
+        stop.run();check(abortCount.get()==1&&cancelDuring.cancel()==null,"abort invoked at most once");
+        var completeRequest=new org.saha.ai.core.RequestCancellation();
+        check(completeRequest.attach(abortCount::incrementAndGet),"completion abort attached");
+        completeRequest.detach();check(completeRequest.cancel()==null&&abortCount.get()==1,"completed connection not aborted again");
         System.out.println(testCount+" core checks passed.");
     }
 }

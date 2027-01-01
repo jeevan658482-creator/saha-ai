@@ -121,7 +121,15 @@ public class MainActivity extends Activity {
         navButton(localControls,"Stop local AI",()->{
             if(localChatLiteRt!=null){localChatCancelled=true;cancelTrial(localChatLiteRt);result.setText("Stopping local generation…");}
         });
-        conversation.addView(localControls);conversation.addView(result);
+        conversation.addView(localControls);
+        button(conversation,"Stop online AI request",()->{
+            if(dispatcher.cancelPending()){
+                if(localChatLiteRt==null)chatBusy=false;
+                result.setText("Online AI request stopped locally. An already transmitted request may still be processed by the provider. No late reply is saved.");
+                if(historyConsent!=null)historyConsent.setChecked(false);clearLocalContextConsent();
+            }else result.setText("No online AI request is running.");
+        });
+        conversation.addView(result);
         conversation.addView(text("Ask AI uses your configured provider; its history checkbox includes HTTPS turns only. Ask local stays on-device; the local-only boxes add a bounded set of recent local turns and saved notes/list for one question. No model output executes device actions.",12,MUTED));
         LinearLayout voiceCard=card(root);
         TextView deviceTitle=text("Floating assistant",20,INK);deviceTitle.setTypeface(null,android.graphics.Typeface.BOLD);voiceCard.addView(deviceTitle);

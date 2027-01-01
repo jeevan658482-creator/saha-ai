@@ -282,6 +282,11 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"Connections"),"connections entry exists");
                 check(hasText(a,"Ask AI"),"in-app text AI entry exists");
                 check(hasText(a,"Ask local"),"local chat entry exists");
+                check(hasText(a,"Stop online AI request"),"online request stop entry exists");
+                Button onlineStop=(Button)find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().equals("Stop online AI request"));
+                check(onlineStop!=null,"online stop button");onlineStop.performClick();
+                check(hasText(a,"No online AI request is running."),"inactive stop is harmless");
+
                 android.widget.CheckBox consent=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent AI turns in this request"));
                 check(consent!=null&&!consent.isChecked(),"history consent unchecked by default");
                 var localH=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent local AI turns (local only)"));
