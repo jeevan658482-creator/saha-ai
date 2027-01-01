@@ -1,0 +1,29 @@
+# Saha AI
+
+A personal assistant that lives in a tiny floating button. Android first; tablet and desktop later.
+
+**Development foundation, not a completed release.** Tap-to-talk, local notes and shopping lists, read-back and exact-time reminder code are wired. The setup activity is for permissions, configuration and typed diagnostics, not a chat window. Voice input requests Android on-device recognition only (Android 12+, where supported). If unavailable, the typed command screen remains usable. Kannada and English voice support need device validation.
+
+## Build
+Use Android Studio or JDK 17, Gradle 8.10.2, Android SDK 35 and SDK build tools.
+```sh
+bash tests/run.sh
+gradle :app:assembleDebug
+```
+Install the debug APK on an Android test phone after it builds. Grant overlay and microphone only if wanted, notification permission for reminders, and exact-alarm permission. Start from setup; tap the S bubble to listen; tap again to cancel or long-press to stop. Stop is also accessible in the foreground notification.
+
+Example commands (initial deterministic grammar):
+- note Buy carrots 1 kg
+- shopping Potato 1 kg
+- add to shopping list milk
+- read notes
+- shopping list
+- remind me at 4:20 pm to call my friend
+- remind me 16:25 meeting
+- ನೋಟ್ ಮಾಡು ಹಾಲು
+- ನೋಟ್ ಓದು
+
+Reminder times must be in the future today. Each exact time is a distinct command. Actual delivery, speech behavior, and battery/background restrictions need a physical-device test; alarms are not yet persisted/reinstated across reboot. No cloud credentials, payment or deployment are included. See [roadmap](docs/ROADMAP.md).
+
+## License
+MIT for the code in this repository. Third-party AI models and service terms are separate.
