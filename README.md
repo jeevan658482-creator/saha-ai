@@ -14,6 +14,12 @@ node --test server/test/*.test.mjs
 Install the debug APK on an Android test phone after it builds. Grant overlay and microphone only if wanted, notification permission for reminders, and exact-alarm permission. Start from setup; tap the S bubble to listen; tap again to cancel or long-press to stop. Stop is also accessible in the foreground notification.
 
 Example commands (initial deterministic grammar):
+- search web Android tutorials (opens device search app)
+- search maps Bengaluru (opens maps)
+- dial +91 99999 00000 (opens dialer, never places a call)
+- draft email Subject | Message (you choose recipient and send)
+- draft SMS Message (you choose recipient and send)
+- Installed apps and Device actions in dashboard allow user-selected native launches without unrestricted accessibility control.
 - note Buy carrots 1 kg
 - shopping Potato 1 kg
 - add to shopping list milk

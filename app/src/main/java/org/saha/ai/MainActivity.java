@@ -68,6 +68,9 @@ public class MainActivity extends Activity {
         LinearLayout tools=new LinearLayout(this);tools.setOrientation(LinearLayout.HORIZONTAL);
         navButton(tools,"Memories",this::memoriesDialog);navButton(tools,"Plugins",this::pluginsDialog);
         navButton(tools,"Connections",this::connectionsOverview);root.addView(tools);
+        LinearLayout actionNav=new LinearLayout(this);actionNav.setOrientation(LinearLayout.HORIZONTAL);
+        navButton(actionNav,"Installed apps",this::appsDialog);
+        navButton(actionNav,"Device actions",this::actionsDialog);root.addView(actionNav);
         chatTitle=text("",20,INK);root.addView(chatTitle);
         chatHistory=text("",15,INK);chatHistory.setTextIsSelectable(true);
         ScrollView historyScroll=new ScrollView(this);
@@ -249,10 +252,49 @@ public class MainActivity extends Activity {
     private boolean installed(String pkg){
         try{getPackageManager().getPackageInfo(pkg,0);return true;}catch(PackageManager.NameNotFoundException e){return false;}
     }
+    private void appsDialog(){
+        AndroidActions actions=new AndroidActions(this);var apps=actions.launchableApps();
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+        EditText query=new EditText(this);query.setHint("Search installed apps");content.addView(query);
+        ListView list=new ListView(this);content.addView(list,new LinearLayout.LayoutParams(-1,dp(320)));
+        java.util.List<AndroidActions.AppEntry> visible=new java.util.ArrayList<>();
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new java.util.ArrayList<>());
+        list.setAdapter(adapter);
+        Runnable filter=()->{
+            String text=query.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);visible.clear();adapter.clear();
+            for(var app:apps)if(app.label().toLowerCase(java.util.Locale.ROOT).contains(text)||app.packageName().toLowerCase(java.util.Locale.ROOT).contains(text)){
+                visible.add(app);adapter.add(app.label()+"\n"+app.packageName());
+            }
+            adapter.notifyDataSetChanged();
+        };
+        query.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){filter.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Installed apps").setView(content).setNegativeButton("Close",null).create();
+        list.setOnItemClickListener((a,v,position,id)->{
+            if(position<visible.size()&&actions.openSelectedApp(visible.get(position)))dialog.dismiss();
+            else Toast.makeText(this,"That app could not be opened.",Toast.LENGTH_LONG).show();
+        });
+        filter.run();dialog.show();
+    }
+    private void actionsDialog(){
+        String[] labels={"Open Calendar","Show alarms","Open Settings","Search web","Search maps","Dial a number","Draft email","Draft SMS"};
+        String[] commands={"open Calendar","show alarms","open Settings","search web ","search maps ","dial ","draft email ","draft SMS "};
+        new AlertDialog.Builder(this).setTitle("Device actions").setItems(labels,(d,pos)->{
+            if(pos<3){dispatcher.dispatch(commands[pos],r->Toast.makeText(this,r,Toast.LENGTH_LONG).show());return;}
+            EditText input=new EditText(this);input.setHint(pos==6?"subject | message":pos==5?"Phone number":"Enter text");
+            new AlertDialog.Builder(this).setTitle(labels[pos]).setView(input)
+                .setMessage("Opens the relevant app. Saha does not send messages or place calls.")
+                .setPositiveButton("Open draft / search",(a,b)->dispatcher.dispatch(commands[pos]+input.getText().toString(),r->Toast.makeText(this,r,Toast.LENGTH_LONG).show()))
+                .setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Close",null).show();
+    }
     private void pluginsDialog(){
         String access=android.provider.Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
         boolean notification=access!=null&&java.util.Arrays.stream(access.split(":")).anyMatch(x->x.startsWith(getPackageName()+"/"));
-        String availability="Device tools • Available offline\nNotes, shopping lists, reminders and app launches.\n\nCalendar & Clock • Native handoff; review in destination.\n\nWhatsApp • "+(installed("com.whatsapp")||installed("com.whatsapp.w4b")?"Installed":"Not detected")+"; notification permission "+(notification?"granted":"not granted")+". Drafts require you to send.\n\nZoom • "+(installed("us.zoom.videomeetings")?"Installed":"Not detected")+"; app handoff only, no authenticated API.\n\nOrbit / device sync • Not connected.\nCodex / LM Studio • No native account connection.";
+        String availability="Device tools • Available offline\nNotes, shopping lists, reminders and app launches.\n\nCalendar, Clock, maps, web search, dialer, SMS and email • Native handoffs; review in destination.\n\nWhatsApp • "+(installed("com.whatsapp")||installed("com.whatsapp.w4b")?"Installed":"Not detected")+"; notification permission "+(notification?"granted":"not granted")+". Drafts require you to send.\n\nZoom • "+(installed("us.zoom.videomeetings")?"Installed":"Not detected")+"; app handoff only, no authenticated API.\n\nOrbit / device sync • Not connected.\nCodex / LM Studio • No native account connection.";
         TextView content=text(availability,15,INK);ScrollView scroll=new ScrollView(this);scroll.addView(content);
         new AlertDialog.Builder(this).setTitle("Plugins & integrations").setView(scroll)
             .setNeutralButton("WhatsApp permission",(d,w)->notificationAccessDialog()).setPositiveButton("Close",null).show();

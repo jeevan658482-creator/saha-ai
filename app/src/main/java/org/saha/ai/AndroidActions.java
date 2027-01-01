@@ -10,6 +10,9 @@ import android.provider.AlarmClock;
 import java.time.LocalTime;
 import java.time.Instant;
 import org.saha.ai.core.CommandEngine;
+import org.saha.ai.core.NativeActionRequest;
+import android.net.Uri;
+import android.app.SearchManager;
 
 /** Native handoffs; no WhatsApp send or calendar save. Clock owns requested alarms. */
 final class AndroidActions implements CommandEngine.DraftActions {
@@ -61,6 +64,40 @@ final class AndroidActions implements CommandEngine.DraftActions {
     @Override public boolean openZoom(){
         Intent launch=context.getPackageManager().getLaunchIntentForPackage("us.zoom.videomeetings");
         return launch!=null&&open(launch);
+    }
+    @Override public boolean nativeHandoff(NativeActionRequest request){
+        return switch(request.type()){
+            case WEB_SEARCH -> open(new Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY,request.primary()));
+            case MAP_SEARCH -> open(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(request.primary()))));
+            case DIAL -> open(new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",request.primary(),null)));
+            case EMAIL_DRAFT -> open(new Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:"))
+                .putExtra(Intent.EXTRA_SUBJECT,request.primary()).putExtra(Intent.EXTRA_TEXT,request.secondary()));
+            case SMS_DRAFT -> open(new Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"))
+                .putExtra("sms_body",request.primary()));
+        };
+    }
+    record AppEntry(String label,String packageName,String activityName){}
+    List<AppEntry> launchableApps(){
+        PackageManager pm=context.getPackageManager();
+        Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        Map<String,AppEntry> entries=new LinkedHashMap<>();
+        for(ResolveInfo info:pm.queryIntentActivities(launcher,0)){
+            if(info.activityInfo==null||info.activityInfo.packageName.equals(context.getPackageName()))continue;
+            String pkg=info.activityInfo.packageName;
+            CharSequence label=info.loadLabel(pm);
+            if(label!=null&&!label.toString().isBlank())entries.putIfAbsent(pkg,new AppEntry(label.toString(),pkg,info.activityInfo.name));
+        }
+        List<AppEntry> list=new ArrayList<>(entries.values());
+        list.sort(Comparator.comparing(AppEntry::label,String.CASE_INSENSITIVE_ORDER).thenComparing(AppEntry::packageName));
+        return List.copyOf(list);
+    }
+    boolean openSelectedApp(AppEntry chosen){
+        // Re-resolve at the moment of the user's explicit selection; never accept arbitrary components.
+        for(AppEntry current:launchableApps())if(current.equals(chosen)){
+            return open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(new ComponentName(current.packageName(),current.activityName())));
+        }
+        return false;
     }
     @Override public boolean showAlarms(){return open(new Intent(AlarmClock.ACTION_SHOW_ALARMS));}
     @Override public boolean calendar(String title,Instant start,Instant end){
