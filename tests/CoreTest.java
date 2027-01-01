@@ -181,6 +181,23 @@ class CoreTest {
         check(org.saha.ai.core.EngineBenchmark.report(bench).contains("Exact matches: 1/6"),"report separates exact and human review");
         var stopped=org.saha.ai.core.EngineBenchmark.run(q->"43",()->0L,()->true);
         check(stopped.isEmpty(),"cancelled comparison does not run");
+        try{
+            var transfer= new org.saha.ai.core.MemoryTransfer.Snapshot(List.of("Synthetic note","ಕ್ಯಾರೆಟ್ ೧ ಕೆಜಿ"),List.of("Rice 2 kg"));
+            var key=new javax.crypto.spec.SecretKeySpec(new byte[32],"AES");
+            byte[] encoded=org.saha.ai.core.MemoryTransfer.seal(transfer,key,"phone","laptop",1);
+            var opened=org.saha.ai.core.MemoryTransfer.open(encoded,key,"phone","laptop",0);
+            check(opened.sequence()==1&&opened.snapshot().equals(transfer),"encrypted memory round-trip");
+            check(!new String(encoded,java.nio.charset.StandardCharsets.UTF_8).contains("Synthetic note"),"payload not plaintext");
+            byte[] second=org.saha.ai.core.MemoryTransfer.seal(transfer,key,"phone","laptop",2);
+            check(!Arrays.equals(encoded,second),"fresh encryption nonces");
+            try{org.saha.ai.core.MemoryTransfer.open(encoded,key,"phone","laptop",1);throw new AssertionError("replay accepted");}catch(java.io.IOException expected){check(true,"replay rejected");}
+            try{org.saha.ai.core.MemoryTransfer.open(encoded,key,"phone","tablet",0);throw new AssertionError("wrong recipient accepted");}catch(java.security.GeneralSecurityException expected){check(true,"wrong recipient rejected");}
+            byte[] wrong=new byte[32];wrong[0]=1;
+            try{org.saha.ai.core.MemoryTransfer.open(encoded,new javax.crypto.spec.SecretKeySpec(wrong,"AES"),"phone","laptop",0);throw new AssertionError("wrong key accepted");}catch(java.security.GeneralSecurityException expected){check(true,"wrong key rejected");}
+            byte[] changed=encoded.clone();changed[changed.length-1]^=1;
+            try{org.saha.ai.core.MemoryTransfer.open(changed,key,"phone","laptop",0);throw new AssertionError("tampering accepted");}catch(java.security.GeneralSecurityException expected){check(true,"tampering rejected");}
+            try{org.saha.ai.core.MemoryTransfer.seal(new org.saha.ai.core.MemoryTransfer.Snapshot(List.of("x".repeat(8193)),List.of()),key,"phone","laptop",3);throw new AssertionError("oversized input accepted");}catch(java.io.IOException expected){check(true,"oversized snapshot rejected");}
+        }catch(java.io.IOException|java.security.GeneralSecurityException ex){throw new AssertionError(ex);}
         System.out.println(testCount+" core checks passed.");
     }
 }
