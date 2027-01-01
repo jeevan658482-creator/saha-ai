@@ -123,8 +123,10 @@ for attempt in range(4):
 for label in ("Recent chats","New chat","Memories","Plugins","Connections"):
     wait_for(matches(label,"org.saha.ai"))
 print("New dashboard navigation confirmed.",flush=True)
+tap(wait_for(matches("Memories","org.saha.ai")))
+wait_for(lambda n:"saha-live-upgrade-marker" in n.get("text","") and n.get("package")=="org.saha.ai")
+print("Retained note verified in Memories screen.",flush=True)
+tap(wait_for(matches("Close","org.saha.ai")))
 scroll_until(matches("Ask local","org.saha.ai"))
 print("Local chat control visible after in-app update.",flush=True)
-note("read notes",prefer_up=True)
-scroll_until(lambda n:"saha-live-upgrade-marker" in n.get("text",""))
 print("SAHA_LIVE_UPDATE_PASS version 11 -> 12; verified installer, local chat control and retained note")
