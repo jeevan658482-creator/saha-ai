@@ -202,6 +202,8 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"Plugins"),"plugins entry exists");
                 check(hasText(a,"Connections"),"connections entry exists");
                 check(hasText(a,"Ask AI"),"in-app text AI entry exists");
+                android.widget.CheckBox consent=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent AI turns in this request"));
+                check(consent!=null&&!consent.isChecked(),"history consent unchecked by default");
                 check(hasText(a,"AI provider not connected"),"connection status is honest by default");
                 check(hasText(a,"Start floating assistant"),"overlay start present");
                 check(hasText(a,"Local AI engine options"),"local engine trial entry point");
@@ -235,7 +237,21 @@ public class SahaSmokeRunner extends Instrumentation {
             check(trial.selected()==org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP,"llama trial default");
             check(trial.save(org.saha.ai.core.LocalEngineCandidate.LITERT_LM),"save alternate candidate");
             check(new LocalEnginePreferences(target).selected()==org.saha.ai.core.LocalEngineCandidate.LITERT_LM,"trial preference persisted");
-            check(!new ConnectionSettings(target).isEnabled(),"trial preference does not enable a remote connection");
+            ConnectionSettings status=new ConnectionSettings(target);
+            check(!status.isEnabled(),"trial preference does not enable a remote connection");
+            check(status.status().equals("Disconnected"),"unconfigured connection status");
+            try{
+                check(status.save("https://example.invalid/v1/chat/completions","synthetic","",false),"synthetic configuration saved without networking");
+                check(status.status().equals("Configured; not yet tested"),"saved settings not a verified connection");
+                String rev=status.revision();
+                status.recordResult("old-revision",true);
+                check(status.status().equals("Configured; not yet tested"),"stale result ignored");
+                status.recordResult(rev,false);
+                check(status.status().equals("Last AI request failed"),"failure not presented as successful connection");
+                // Simulated status persistence only; this is NOT a live AI response test.
+                status.recordResult(rev,true);
+                check(new ConnectionSettings(target).status().equals("Last AI request succeeded"),"verified-result status persisted");
+            }finally{status.clear();}
             runOnMainSync(()->{command(b,"ask ai synthetic test");check(hasText(b,"AI is not connected"),"trial choice does not activate AI");});
             var syntheticMemory=new org.saha.ai.core.MemoryTransfer.Snapshot(java.util.List.of("Synthetic note"),java.util.List.of("Carrots 1 kg"));
             var syntheticKey=new javax.crypto.spec.SecretKeySpec(new byte[32],"AES");
