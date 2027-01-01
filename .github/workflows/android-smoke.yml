@@ -40,6 +40,7 @@ jobs:
           TOOLS="$(dirname "$MANAGER")"
           "$MANAGER" --sdk_root="$SDK" --install "system-images;android-35;google_apis;x86_64" "emulator" "platform-tools"
           export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          printf "%s\n" "$SDK/platform-tools" "$SDK/emulator" >> "$GITHUB_PATH"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/saha-avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | "$TOOLS/avdmanager" create avd --force --name saha-smoke --package "system-images;android-35;google_apis;x86_64"
