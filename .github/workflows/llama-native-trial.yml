@@ -116,18 +116,33 @@ jobs:
           adb shell am instrument -w -r -e mode llama-fixture org.saha.ai.llamatrial.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/saha-llama-fixture.txt"
           grep -q 'SAHA_LLAMA_FIXTURE_PASS' "$RUNNER_TEMP/saha-llama-fixture.txt"
           grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/saha-llama-fixture.txt"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/saha-llama-trial.apk"
+      - name: Exercise standard-app local chat with the same synthetic fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaStandardLlamaDir="$RUNNER_TEMP/jni"
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libsaha_llama_trial.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/x86_64/libsaha_llama_trial.so'
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell -T "run-as org.saha.ai sh -c 'mkdir -p cache && cat > cache/saha-smoke-fixture.gguf'" < "$RUNNER_TEMP/saha-smoke-fixture.gguf"
+          adb shell am instrument -w -r -e mode llama-standard-fixture org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/saha-standard-fixture.txt"
+          grep -q 'SAHA_LLAMA_FIXTURE_PASS' "$RUNNER_TEMP/saha-standard-fixture.txt"
+          grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/saha-standard-fixture.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Saha-AI-llama-fixture-logs
           path: |
             ${{ runner.temp }}/saha-llama-fixture.txt
+            ${{ runner.temp }}/saha-standard-fixture.txt
             ${{ runner.temp }}/saha-emulator.log
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: Saha-AI-optional-llama-trial-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/saha-llama-trial.apk
           if-no-files-found: error
           retention-days: 7

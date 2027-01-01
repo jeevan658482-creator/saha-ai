@@ -9,8 +9,45 @@ on:
 permissions:
   contents: read
 jobs:
+  native:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare pinned NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK="$SDK/ndk/27.3.13750724"
+          if [[ ! -e "$NDK/build/cmake/android.toolchain.cmake" ]]; then
+            MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$MANAGER" ]]; then
+              MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -1)"
+            fi
+            "$MANAGER" --sdk_root="$SDK" --install "ndk;27.3.13750724"
+          fi
+          echo "SAHA_NDK=$NDK" >> "$GITHUB_ENV"
+      - name: Build native runtime only (no trained models)
+        run: |
+          set -euo pipefail
+          cmake -S native/llama -B "$RUNNER_TEMP/llama" -G Ninja             -DCMAKE_TOOLCHAIN_FILE="$SAHA_NDK/build/cmake/android.toolchain.cmake"             -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static             -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/llama" --target saha_llama_trial -j 2
+          test -s "$RUNNER_TEMP/llama/libsaha_llama_trial.so"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-native-${{ matrix.abi }}
+          path: ${{ runner.temp }}/llama/libsaha_llama_trial.so
+          if-no-files-found: error
+          retention-days: 7
   build:
     if: github.ref == 'refs/heads/main'
+    needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -22,11 +59,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-native-*
+          path: ${{ runner.temp }}/native-artifacts
+      - name: Bundle verified runtime without model weights
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jni/arm64-v8a" "$RUNNER_TEMP/jni/x86_64" "$RUNNER_TEMP/licenses"
+          for abi in arm64-v8a x86_64; do
+            cp "$RUNNER_TEMP/native-artifacts/release-native-$abi/libsaha_llama_trial.so" "$RUNNER_TEMP/jni/$abi/"
+          done
+          cp native/llama/THIRD_PARTY_LICENSE "$RUNNER_TEMP/licenses/LLAMA_CPP_LICENSE.txt"
       - name: Verify source and tests
         run: |
           bash tests/run.sh
           node --test server/test/*.test.mjs
-          gradle :app:assembleRelease
+          gradle :app:assembleRelease -PsahaStandardLlamaDir="$RUNNER_TEMP/jni"
+          unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep 'lib/arm64-v8a/libsaha_llama_trial.so'
+          unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep 'lib/x86_64/libsaha_llama_trial.so'
+          unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep 'assets/LLAMA_CPP_LICENSE.txt'
       - name: Read version from source
         id: metadata
         shell: bash

@@ -147,11 +147,11 @@ public class SahaSmokeRunner extends Instrumentation {
                     check(local.save("shopping","saha-upgrade-shopping"),"synthetic shopping seeded");
                     check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),"synthetic reminder seeded");
                     java.io.File candidate=new java.io.File(target.getCacheDir(),"saha-test-candidate.apk");
-                    check(AppUpdater.verifyPackage(target,candidate,11),"same signer and higher version accepted");
-                    check(!AppUpdater.verifyPackage(target,candidate,12),"wrong expected version rejected");
+                    check(AppUpdater.verifyPackage(target,candidate,12),"same signer and higher version accepted");
+                    check(!AppUpdater.verifyPackage(target,candidate,13),"wrong expected version rejected");
                     java.io.File bad=new java.io.File(target.getCacheDir(),"saha-test-bad.apk");
                     try(java.io.FileOutputStream out=new java.io.FileOutputStream(bad)){out.write(new byte[]{1,2,3});}
-                    check(!AppUpdater.verifyPackage(target,bad,11),"invalid APK rejected");
+                    check(!AppUpdater.verifyPackage(target,bad,12),"invalid APK rejected");
                 }else{
                     ChatArchive chat=new ChatArchive(target);
                     check(chat.session(chat.current()).turns().stream().anyMatch(t->t.answer().equals("Synthetic upgrade answer")),"chat retained across APK upgrade");
@@ -165,8 +165,9 @@ public class SahaSmokeRunner extends Instrumentation {
                 result.putString("stream","\nSAHA_UPGRADE_PASS "+mode+" "+checks+" checks\n");
                 finish(Activity.RESULT_OK,result);return;
             }
-            if("llama-fixture".equals(mode)){
-                check(target.getPackageName().endsWith(".llamatrial"),"separate trial package");
+            if("llama-fixture".equals(mode)||"llama-standard-fixture".equals(mode)){
+                boolean standard="llama-standard-fixture".equals(mode);
+                check(standard?target.getPackageName().equals("org.saha.ai"):target.getPackageName().endsWith(".llamatrial"),"expected app identity");
                 check(LlamaTrialNative.available(),"JNI native library loaded");
                 java.io.File fixture=new java.io.File(target.getCacheDir(),"saha-smoke-fixture.gguf");
                 java.io.File directory=new java.io.File(target.getNoBackupFilesDir(),"llama-model-trial");
@@ -175,6 +176,24 @@ public class SahaSmokeRunner extends Instrumentation {
                 }
                 String answer=LlamaTrialNative.infer(directory,new java.io.File(directory,"chosen-model.gguf"),"Synthetic local test");
                 check(answer.trim().matches("A+"),"JNI returned expected synthetic tokens");
+                if(standard){
+                    Intent launch=new Intent(Intent.ACTION_MAIN).setClassName(target.getPackageName(),"org.saha.ai.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    first=startActivitySync(launch);waitForIdleSync();final Activity screen=first;
+                    runOnMainSync(()->{
+                        EditText input=(EditText)find(screen.getWindow().getDecorView(),v->v instanceof EditText);
+                        check(input!=null,"local chat input exists");input.setText("Synthetic local UI question");
+                    });
+                    click(screen,"Ask local");
+                    long until=android.os.SystemClock.elapsedRealtime()+90000;
+                    boolean saved=false;
+                    while(android.os.SystemClock.elapsedRealtime()<until){
+                        ChatArchive archive=new ChatArchive(target);
+                        if(archive.session(archive.current()).turns().stream().anyMatch(t->t.question().equals("Synthetic local UI question")&&t.answer().trim().matches("A+"))){saved=true;break;}
+                        Thread.sleep(300);
+                    }
+                    check(saved,"standard app local chat produced and saved synthetic inference");
+                    check(!new ConnectionSettings(target).isEnabled(),"local chat did not activate a remote connection");
+                }
                 result.putString("stream","\nSAHA_LLAMA_FIXTURE_PASS "+checks+" checks; untrained fixture only\n");
                 finish(Activity.RESULT_OK,result);return;
             }
@@ -202,6 +221,7 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"Plugins"),"plugins entry exists");
                 check(hasText(a,"Connections"),"connections entry exists");
                 check(hasText(a,"Ask AI"),"in-app text AI entry exists");
+                check(hasText(a,"Ask local"),"local chat entry exists");
                 android.widget.CheckBox consent=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent AI turns in this request"));
                 check(consent!=null&&!consent.isChecked(),"history consent unchecked by default");
                 check(hasText(a,"AI provider not connected"),"connection status is honest by default");
