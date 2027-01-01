@@ -270,6 +270,21 @@ class CoreTest {
         check(org.saha.ai.core.EngineBenchmark.report(bench).contains("Exact matches: 1/6"),"report separates exact and human review");
         var stopped=org.saha.ai.core.EngineBenchmark.run(q->"43",()->0L,()->true);
         check(stopped.isEmpty(),"cancelled comparison does not run");
+        var summary=org.saha.ai.core.EngineBenchmark.summarize(bench);
+        check(summary.completed()==10&&summary.exact()==1&&summary.failed()==8&&summary.review()==1,"benchmark summary keeps quality and failures separate");
+        check(summary.medianMillis()==10&&summary.successful()==2,"latency median excludes failed answers");
+        check(org.saha.ai.core.EngineBenchmark.summarize(stopped).medianMillis()==-1,"empty benchmark has no speed metric");
+        var varied=List.of(new org.saha.ai.core.EngineBenchmark.Result(prompts.get(0),"43",20,"exact match"),new org.saha.ai.core.EngineBenchmark.Result(prompts.get(1),"1000",40,"exact match"),new org.saha.ai.core.EngineBenchmark.Result(prompts.get(2),"",999,"failed"));
+        check(org.saha.ai.core.EngineBenchmark.summarize(varied).medianMillis()==30,"median uses two successful timings");
+        try{
+            var fingerprintFile=java.nio.file.Files.createTempFile("saha-fingerprint",".fixture");
+            try{
+                java.nio.file.Files.writeString(fingerprintFile,"abc");
+                check(org.saha.ai.core.EngineBenchmark.fingerprint(fingerprintFile.toFile(),()->false).equals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),"model identity hash is exact");
+                try{org.saha.ai.core.EngineBenchmark.fingerprint(fingerprintFile.toFile(),()->true);throw new AssertionError("cancelled hash accepted");}catch(java.io.InterruptedIOException expected){check(true,"model hash cancellation");}
+            }finally{java.nio.file.Files.deleteIfExists(fingerprintFile);}
+        }catch(Exception e){throw new AssertionError(e);}
+
         try{
             var transfer= new org.saha.ai.core.MemoryTransfer.Snapshot(List.of("Synthetic note","ಕ್ಯಾರೆಟ್ ೧ ಕೆಜಿ"),List.of("Rice 2 kg"));
             var key=new javax.crypto.spec.SecretKeySpec(new byte[32],"AES");

@@ -802,9 +802,10 @@ public class MainActivity extends Activity {
         dialog.show();
     }
     private void benchmarkChoice(){
-        String[] labels={"llama.cpp","LiteRT-LM","MLC LLM (compatible package required)"};
+        String[] labels={"llama.cpp","LiteRT-LM","MLC LLM (compatible package required)","Saved benchmark reports"};
         new AlertDialog.Builder(this).setTitle("Synthetic local quality benchmark")
             .setItems(labels,(d,w)->{
+                if(w==3){savedBenchmarkReports();return;}
                 if(w==2){Toast.makeText(this,"MLC package not connected. No results yet.",Toast.LENGTH_LONG).show();return;}
                 boolean liteRt=w==1;
                 if(!trialAvailable(liteRt)||!importedModel(liteRt).isFile()){
@@ -812,6 +813,21 @@ public class MainActivity extends Activity {
                 }
                 benchmarkDialog(liteRt);
             }).setNegativeButton("Cancel",null).show();
+    }
+    private BenchmarkReports benchmarkReports(){return new BenchmarkReports(this);}
+    private void savedBenchmarkReports(){
+        var prefs=benchmarkReports();
+        String[] names={"llama.cpp","LiteRT-LM"};
+        String[] labels=new String[2];
+        for(int i=0;i<2;i++)labels[i]=names[i]+(!prefs.latest(i==1).isBlank()?" • report saved":" • no completed report");
+        new AlertDialog.Builder(this).setTitle("Saved synthetic comparison reports")
+            .setItems(labels,(d,w)->{
+                String report=prefs.latest(w==1);if(report.isBlank())report="No completed report yet. Run the benchmark with your explicitly imported model.";
+                TextView view=text(report,14,INK);view.setTextIsSelectable(true);ScrollView scroll=new ScrollView(this);scroll.addView(view);
+                var builder=new AlertDialog.Builder(this).setTitle(names[w]+" • latest saved report").setView(scroll).setPositiveButton("Close",null);
+                if(!prefs.latest(w==1).isBlank())builder.setNeutralButton("Delete report",(x,y)->new AlertDialog.Builder(this).setTitle("Delete this benchmark report?").setMessage("Only this synthetic report is removed. Your model and memories are unchanged.").setPositiveButton("Delete",(z,a)->Toast.makeText(this,prefs.delete(w==1)?"Report deleted.":"Could not delete report.",Toast.LENGTH_SHORT).show()).setNegativeButton("Cancel",null).show());
+                builder.show();
+            }).setNegativeButton("Close",null).show();
     }
     private void benchmarkDialog(boolean liteRt){
         TextView output=new TextView(this);
@@ -828,12 +844,19 @@ public class MainActivity extends Activity {
                 stop.set(false);
                 output.setText("Running synthetic questions locally. Stop at any time.");
                 localTask=LocalJobs.submit(localTrialWorker,this,()->{
-                    var results=EngineBenchmark.run(q->liteRt
-                        ?LiteRtTrialRuntime.infer(modelDirectory(true),importedModel(true),getCacheDir(),q)
-                        :LlamaTrialNative.infer(modelDirectory(false),importedModel(false),q),
-                        SystemClock::elapsedRealtime,stop::get);
-                    String result="Device: "+Build.MANUFACTURER+" "+Build.MODEL+"; Android "+Build.VERSION.RELEASE+"; model file: "+importedModel(liteRt).length()+" bytes.\n"+EngineBenchmark.report(results);
-                    runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(result);});
+                    try{
+                        File model=importedModel(liteRt);long bytes=model.length();
+                        String fingerprint=EngineBenchmark.fingerprint(model,stop::get);
+                        var results=EngineBenchmark.run(q->liteRt
+                            ?LiteRtTrialRuntime.infer(modelDirectory(true),model,getCacheDir(),q)
+                            :LlamaTrialNative.infer(modelDirectory(false),model,q),
+                            SystemClock::elapsedRealtime,stop::get);
+                        String report="Timestamp: "+java.time.Instant.now()+"; "+(liteRt?"LiteRT-LM":"llama.cpp")+"\nDevice: "+Build.MANUFACTURER+" "+Build.MODEL+"; Android "+Build.VERSION.RELEASE+"; model file: "+bytes+" bytes.\nModel SHA-256: "+fingerprint+"\n"+EngineBenchmark.report(results);
+                        boolean completed=!stop.get()&&results.size()==EngineBenchmark.prompts().size();
+                        boolean saved=benchmarkReports().saveCompleted(liteRt,report,completed);
+                        String result=(completed?(saved?"Report saved locally.\n":"Report could not be saved.\n"):"Partial run not saved.\n")+report;
+                        runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(result);});
+                    }catch(Exception failure){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(stop.get()?"Benchmark stopped; previous report unchanged.":"Could not identify the model or save the benchmark; previous report unchanged.");});}
                 },()->{stop.set(true);cancelNative(liteRt);});
                 if(localTask==null)output.setText("Another local task is in progress.");
             });
