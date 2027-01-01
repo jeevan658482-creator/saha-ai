@@ -50,17 +50,19 @@ def version():
 def launch():
     adb("shell","am","start","-n","org.saha.ai/.MainActivity")
 
-def scroll_until(predicate):
+def scroll_until(predicate,prefer_up=False):
     size=adb("shell","wm","size")
     w,h=map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
-    for _ in range(12):
-        match=next((n for n in nodes() if predicate(n)),None)
-        if match is not None:return match
-        adb("shell","input","swipe",str(int(w*.92)),str(int(h*.82)),str(int(w*.92)),str(int(h*.25)),"400")
+    for up in (prefer_up,not prefer_up):
+        for _ in range(12):
+            match=next((n for n in nodes() if predicate(n)),None)
+            if match is not None:return match
+            start,end=(.25,.82) if up else (.82,.25)
+            adb("shell","input","swipe",str(int(w*.92)),str(int(h*start)),str(int(w*.92)),str(int(h*end)),"400")
     raise RuntimeError("Expected dashboard element not found after scrolling")
 
-def note(command):
-    field=scroll_until(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai")
+def note(command,prefer_up=False):
+    field=scroll_until(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai",prefer_up)
     tap(field);adb("shell","input","keyevent","KEYCODE_MOVE_END")
     adb("shell","input","text",command.replace(" ","%s"))
     if "mInputShown=true" in adb("shell","dumpsys","input_method"):
@@ -69,7 +71,7 @@ def note(command):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==10,"old version installed"
+assert version()==11,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -78,7 +80,7 @@ wait_for(matches("Saha AI","org.saha.ai"))
 later=visible("Later","org.saha.ai")
 if later is not None:tap(later)
 note("note saha-live-upgrade-marker")
-wait_for(lambda n:"I noted: saha-live-upgrade-marker" in n.get("text",""))
+scroll_until(lambda n:"I noted: saha-live-upgrade-marker" in n.get("text",""))
 adb("shell","svc","wifi","enable");adb("shell","svc","data","enable")
 time.sleep(6)
 tap(scroll_find("Check for updates"))
@@ -91,9 +93,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=11:time.sleep(2)
-assert version()==11,"new version installed through app"
-print("Installed version 11 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=12:time.sleep(2)
+assert version()==12,"new version installed through app"
+print("Installed version 12 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -121,6 +123,8 @@ for attempt in range(4):
 for label in ("Recent chats","New chat","Memories","Plugins","Connections"):
     wait_for(matches(label,"org.saha.ai"))
 print("New dashboard navigation confirmed.",flush=True)
-note("read notes")
-wait_for(lambda n:"saha-live-upgrade-marker" in n.get("text",""))
-print("SAHA_LIVE_UPDATE_PASS version 10 -> 11; verified installer, dashboard and retained note")
+scroll_until(matches("Ask local","org.saha.ai"))
+print("Local chat control visible after in-app update.",flush=True)
+note("read notes",prefer_up=True)
+scroll_until(lambda n:"saha-live-upgrade-marker" in n.get("text",""))
+print("SAHA_LIVE_UPDATE_PASS version 11 -> 12; verified installer, local chat control and retained note")
