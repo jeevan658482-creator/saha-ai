@@ -215,7 +215,18 @@ public class SahaSmokeRunner extends Instrumentation {
                     check(chat.append(id,"Synthetic upgrade question","Synthetic upgrade answer"),"synthetic chat seeded");
                     check(local.save("notes","saha-upgrade-note"),"synthetic note seeded");
                     check(local.save("shopping","saha-upgrade-shopping"),"synthetic shopping seeded");
-                    check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),"synthetic reminder seeded");
+                    // The disposable emulator's shell grants propagate asynchronously.
+                    // Wait for actual platform readiness, then still require a real alarm.
+                    ReminderReceiver.ensureChannel(target);
+                    NotificationManager seedNotifications=target.getSystemService(NotificationManager.class);
+                    AlarmManager seedAlarms=target.getSystemService(AlarmManager.class);
+                    long readinessDeadline=android.os.SystemClock.elapsedRealtime()+10000;
+                    while(android.os.SystemClock.elapsedRealtime()<readinessDeadline &&
+                            (!seedNotifications.areNotificationsEnabled()||!seedAlarms.canScheduleExactAlarms()))Thread.sleep(200);
+                    check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),
+                            "synthetic reminder seeded: notifications="+seedNotifications.areNotificationsEnabled()
+                            +", channel="+seedNotifications.getNotificationChannel(ReminderReceiver.CHANNEL).getImportance()
+                            +", exact="+seedAlarms.canScheduleExactAlarms());
                     java.io.File candidate=new java.io.File(target.getCacheDir(),"saha-test-candidate.apk");
                     int installedVersion=target.getPackageManager().getPackageInfo(target.getPackageName(),0).versionCode;
                     int expectedVersion=installedVersion+1;
