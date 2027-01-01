@@ -71,7 +71,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==15,"old version installed"
+assert version()==16,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -93,9 +93,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=16:time.sleep(2)
-assert version()==16,"new version installed through app"
-print("Installed version 16 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=17:time.sleep(2)
+assert version()==17,"new version installed through app"
+print("Installed version 17 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -155,4 +155,13 @@ tap(wait_for(matches("Close","org.saha.ai")))
 note("ask local",prefer_up=True)
 scroll_until(lambda n:"Enter a question after ask local" in n.get("text","") and n.get("package")=="org.saha.ai",prefer_up=True)
 print("Typed local request validation verified without model or network.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 15 -> 16; verified installer, local chat control and retained note")
+note("please take a note: natural-command-marker",prefer_up=True)
+scroll_until(lambda n:"I noted: natural-command-marker" in n.get("text","") and n.get("package")=="org.saha.ai",prefer_up=True)
+print("Natural note command executed and confirmed.",flush=True)
+note("add 1 kg carrot to my shopping list",prefer_up=True)
+scroll_until(lambda n:"1 kg carrot" in n.get("text","") and n.get("package")=="org.saha.ai",prefer_up=True)
+tap(scroll_until(matches("Memories","org.saha.ai"),prefer_up=True))
+wait_for(lambda n:"natural-command-marker" in n.get("text","") and n.get("package")=="org.saha.ai")
+wait_for(lambda n:"1 kg carrot" in n.get("text","") and n.get("package")=="org.saha.ai")
+print("New natural-language note and shopping entry saved.",flush=True)
+print("SAHA_LIVE_UPDATE_PASS version 16 -> 17; verified installer, retained data and natural commands")
