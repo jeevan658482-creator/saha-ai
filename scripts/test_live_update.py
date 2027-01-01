@@ -69,7 +69,11 @@ def note(command,prefer_up=False):
     # Replace, rather than append, so each test exercises exactly its own command.
     existing=field.get("text","")
     if existing:
-        adb("shell","input","keyevent",*["KEYCODE_DEL"]*min(2100,len(existing)+1))
+        # MOVE_END may stop at the end of the current wrapped line. Clear both
+        # sides of the cursor so a prior multiline command cannot leak through.
+        count=min(2100,len(existing)+1)
+        adb("shell","input","keyevent",*["KEYCODE_FORWARD_DEL"]*count)
+        adb("shell","input","keyevent",*["KEYCODE_DEL"]*count)
     adb("shell","input","text",command.replace(" ","%s"))
     wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai" and n.get("text")==command)
     if "mInputShown=true" in adb("shell","dumpsys","input_method"):
