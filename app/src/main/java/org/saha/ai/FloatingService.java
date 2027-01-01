@@ -137,7 +137,7 @@ public class FloatingService extends Service implements RecognitionListener {
         finishListening();
         ArrayList<String> phrases=results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         String heard=phrases==null||phrases.isEmpty()?null:phrases.get(0);
-        String command=heard==null?null:org.saha.ai.core.CommandEngine.stripGreeting(heard);
+        String command=heard==null?null:org.saha.ai.core.DirectCommand.normalize(org.saha.ai.core.CommandEngine.stripGreeting(heard));
         if(EndpointPolicy.requestsLocal(command)){
             String question=EndpointPolicy.explicitLocalQuestion(command);
             if(question==null){speak("Say ask local, followed by a question.");return;}

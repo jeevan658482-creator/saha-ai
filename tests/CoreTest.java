@@ -62,6 +62,18 @@ class CoreTest {
         check(!blockedChannel.remindersReady(),"blocked channel cannot claim reminder readiness");
         var blockedOverlay=new org.saha.ai.core.CapabilityStatus(false,true,true,true,true,true,true);
         check(!blockedOverlay.floatingReady()&&!blockedOverlay.voiceReady(),"missing overlay permission not reported ready");
+        check(org.saha.ai.core.DirectCommand.normalize("Could you open Calendar?").equals("open Calendar"),"polite app opening alias");
+        check(org.saha.ai.core.DirectCommand.normalize("launch Calculator").equals("open Calculator"),"launch alias");
+        check(org.saha.ai.core.DirectCommand.normalize("please take a note: Buy 1 kg Milk").equals("note Buy 1 kg Milk"),"note alias preserves content");
+        check(org.saha.ai.core.DirectCommand.normalize("remember that 5 kg needed").equals("note 5 kg needed"),"memory alias");
+        check(org.saha.ai.core.DirectCommand.normalize("add 1 kg Carrots to my shopping list").equals("shopping 1 kg Carrots"),"natural shopping alias");
+        check(org.saha.ai.core.DirectCommand.normalize("show my reminders").equals("read reminders"),"show reminders alias");
+        check(org.saha.ai.core.DirectCommand.normalize("remind me to Call Mom tomorrow at 4:20 pm and 4:25 pm").equals("remind me tomorrow at 4:20 pm and 4:25 pm to Call Mom"),"task-first multi-time reminder");
+        check(org.saha.ai.core.DirectCommand.normalize("remind me to wake up at 7 am tomorrow").equals("remind me tomorrow at 7:00 am to wake up"),"hour-only time and trailing date");
+        for(String unsupported:List.of("don't open Settings","How do I open Calendar?","I said open Calendar","please send WhatsApp hello","can you call someone","quote: open Camera"))
+            check(org.saha.ai.core.DirectCommand.normalize(unsupported).equals(unsupported),"unsupported or non-imperative remains inert");
+        check(org.saha.ai.core.DirectCommand.normalize("note please open Calendar").equals("note please open Calendar"),"note contents never recursively executed");
+        check(org.saha.ai.core.DirectCommand.normalize("please ask local What is gravity?").equals("ask local What is gravity?"),"explicit local query remains explicit");
         Map<String,List<String>> items=new HashMap<>();
         List<Instant> times=new ArrayList<>();
         CommandEngine.Store store=new CommandEngine.Store(){
@@ -311,6 +323,12 @@ class CoreTest {
         check(e3.handle("call +919999900000").contains("supported command"),"call execution unsupported");
         check(e3.handle("draft email Missing divider").contains("subject | message"),"invalid email grammar");
         check(drafts.size()==afterNative,"invalid actions never handed off");
+        check(e3.handle("Hi Saha, could you open Calendar?").equals("Opened Calendar"),"natural app request reaches existing approved handoff");
+        int beforeNatural=times.size();
+        check(engine.handle("Hi Saha, remind me to Read a book tomorrow at 7 am").contains("2027-01-02 07:00"),"natural reminder schedules exact future date");
+        check(times.size()==beforeNatural+1&&times.get(times.size()-1).equals(Instant.parse("2027-01-02T01:30:00Z")),"natural reminder actual timestamp");
+        check(engine.handle("please take a note: don't open Settings").contains("don't open Settings"),"natural note stores inert quoted command");
+        check(engine.handle("How do I open Calendar?").contains("supported command"),"question about actions does not launch");
         System.out.println(testCount+" core checks passed.");
     }
 }
