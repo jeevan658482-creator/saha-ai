@@ -35,10 +35,16 @@ jobs:
         run: |
           cmake -S native/llama -B "$RUNNER_TEMP/llama" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$SAHA_NDK/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
+            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build "$RUNNER_TEMP/llama" --target saha_llama_trial -j 2
           test -s "$RUNNER_TEMP/llama/libsaha_llama_trial.so"
+          STRIP="$SAHA_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          test -x "$STRIP"
+          "$STRIP" --strip-unneeded "$RUNNER_TEMP/llama/libsaha_llama_trial.so"
+          # Debug sections previously inflated each library to 60+ MiB.
+          test "$(stat -c %s "$RUNNER_TEMP/llama/libsaha_llama_trial.so")" -lt 12582912
+          ls -lh "$RUNNER_TEMP/llama/libsaha_llama_trial.so"
           mkdir -p "$RUNNER_TEMP/llama-artifact"
           cp "$RUNNER_TEMP/llama/libsaha_llama_trial.so" native/llama/THIRD_PARTY_LICENSE "$RUNNER_TEMP/llama-artifact/"
       - uses: actions/upload-artifact@v4
@@ -122,6 +128,7 @@ jobs:
         run: |
           set -euo pipefail
           gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaStandardLlamaDir="$RUNNER_TEMP/jni"
+          test "$(stat -c %s app/build/outputs/apk/debug/app-debug.apk)" -lt 31457280
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libsaha_llama_trial.so'
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/x86_64/libsaha_llama_trial.so'
           adb install app/build/outputs/apk/debug/app-debug.apk
