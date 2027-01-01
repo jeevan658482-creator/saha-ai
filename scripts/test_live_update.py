@@ -92,8 +92,23 @@ try:
 except RuntimeError:
     # Some Android builds dismiss completion automatically; only continue if no installer dialog remains.
     if any("packageinstaller" in n.get("package","") for n in nodes()):raise
-adb("shell","am","force-stop","org.saha.ai");launch()
-wait_for(matches("Saha AI","org.saha.ai"))
+# PackageInstaller can finish asynchronously and bring Home to the foreground.
+# Wait for it to leave, then explicitly relaunch; retry if Home wins the race.
+time.sleep(5)
+for attempt in range(4):
+    adb("shell","am","force-stop","org.saha.ai")
+    result=adb("shell","am","start","-W","-a","android.intent.action.MAIN",
+               "-c","android.intent.category.LAUNCHER","-n","org.saha.ai/.MainActivity")
+    print("Relaunch attempt",attempt+1,result,flush=True)
+    try:
+        wait_for(matches("Saha AI","org.saha.ai"),12)
+        break
+    except RuntimeError:
+        print("Activity state:",adb("shell","dumpsys","activity","activities")[-4000:],flush=True)
+        if attempt==3:
+            print("Crash logs:",adb("logcat","-d","-b","crash","-t","100"),flush=True)
+            raise
+        time.sleep(3)
 note("read notes")
 wait_for(lambda n:"saha-live-upgrade-marker" in n.get("text",""))
 print("SAHA_LIVE_UPDATE_PASS version 9 -> 10; verified installer and retained note")
