@@ -25,7 +25,11 @@ public class MainActivity extends Activity {
     private AssistantDispatcher dispatcher;
     private ChatArchive chats;
     private String currentChat;
-    private TextView chatHistory,connectionStatus,chatTitle;
+    private TextView connectionStatus,chatTitle,workspaceSummary,composerResult;
+    private LinearLayout chatMessages;
+    private ScrollView historyScroll;
+    private EditText composerInput;
+    private CheckBox historyConsent;
     private boolean chatBusy;
     private volatile boolean localChatCancelled;
     private Boolean localChatLiteRt;
@@ -48,7 +52,7 @@ public class MainActivity extends Activity {
         chats=new ChatArchive(this);currentChat=chats.current();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int padding = (int)(24 * getResources().getDisplayMetrics().density);
+        int padding = dp(16);
         root.setPadding(padding,padding,padding,padding);
         root.setOnApplyWindowInsetsListener((v,insets)->{
             if(Build.VERSION.SDK_INT>=30){
@@ -57,94 +61,109 @@ public class MainActivity extends Activity {
             }
             return insets;
         });
-        root.setBackgroundColor(0xfff2f8f6);
+        root.setBackgroundColor(0xffedf4f0);
         TextView title = text("Saha AI",32,INK); title.setTypeface(null,android.graphics.Typeface.BOLD);
         root.addView(title);
-        root.addView(text("Your private assistant workspace",15,MUTED));
-        connectionStatus=text("",14,MUTED);root.addView(connectionStatus);
-        refreshConnectionStatus();
+        root.addView(text("Your private assistant workspace",14,MUTED));
+        LinearLayout workspace=card(root);
+        connectionStatus=text("",14,MUTED);workspace.addView(connectionStatus);
+        workspaceSummary=text("",14,INK);workspace.addView(workspaceSummary);
+        refreshConnectionStatus();refreshSummary();
         LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);
-        navButton(nav,"Recent chats",this::recentChats);navButton(nav,"New chat",this::newChat);root.addView(nav);
+        navButton(nav,"Recent chats",this::recentChats);navButton(nav,"New chat",this::newChat);workspace.addView(nav);
         LinearLayout tools=new LinearLayout(this);tools.setOrientation(LinearLayout.HORIZONTAL);
         navButton(tools,"Memories",this::memoriesDialog);navButton(tools,"Plugins",this::pluginsDialog);
-        navButton(tools,"Connections",this::connectionsOverview);root.addView(tools);
+        navButton(tools,"Connections",this::connectionsOverview);workspace.addView(tools);
         LinearLayout actionNav=new LinearLayout(this);actionNav.setOrientation(LinearLayout.HORIZONTAL);
         navButton(actionNav,"Installed apps",this::appsDialog);
-        navButton(actionNav,"Device actions",this::actionsDialog);root.addView(actionNav);
-        chatTitle=text("",20,INK);root.addView(chatTitle);
-        chatHistory=text("",15,INK);chatHistory.setTextIsSelectable(true);
-        ScrollView historyScroll=new ScrollView(this);
-        historyScroll.setBackgroundColor(0xffFFFFFF);
-        historyScroll.addView(chatHistory);
-        root.addView(historyScroll,new LinearLayout.LayoutParams(-1,dp(190)));
+        navButton(actionNav,"Device actions",this::actionsDialog);workspace.addView(actionNav);
+        LinearLayout conversation=card(root);
+        chatTitle=text("",20,INK);chatTitle.setTypeface(null,android.graphics.Typeface.BOLD);conversation.addView(chatTitle);
+        chatMessages=new LinearLayout(this);chatMessages.setOrientation(LinearLayout.VERTICAL);
+        historyScroll=new ScrollView(this);
+        historyScroll.setBackground(shape(0xfff5f8f6,0xffe3ece7,14));
+        historyScroll.addView(chatMessages);
+        conversation.addView(historyScroll,new LinearLayout.LayoutParams(-1,dp(210)));
         refreshChat();
-        EditText command = new EditText(this); command.setHint("Type a question or command…");
-        command.setMaxLines(4);root.addView(command);
-        TextView result = text("",15,INK);result.setTextIsSelectable(true);
-        CheckBox shareHistory=new CheckBox(this);shareHistory.setText("Include recent AI turns in this request");shareHistory.setChecked(false);
-        root.addView(shareHistory);
+        EditText command=new EditText(this);composerInput=command;command.setHint("Type a question or command…");
+        command.setMaxLines(4);command.setTextColor(INK);command.setHintTextColor(MUTED);command.setPadding(dp(12),dp(10),dp(12),dp(10));
+        command.setBackground(shape(0xfff7faf8,0xffc7ddd2,12));
+        LinearLayout.LayoutParams inputParams=new LinearLayout.LayoutParams(-1,-2);inputParams.topMargin=dp(10);conversation.addView(command,inputParams);
+        TextView result=text("",15,INK);composerResult=result;result.setTextIsSelectable(true);result.setBackground(shape(0xfff0f5f2,0xffe0e9e3,10));
+        CheckBox shareHistory=new CheckBox(this);historyConsent=shareHistory;shareHistory.setText("Include recent AI turns in this request");shareHistory.setChecked(false);
+        conversation.addView(shareHistory);
         LinearLayout composer=new LinearLayout(this);composer.setOrientation(LinearLayout.HORIZONTAL);
         navButton(composer,"Run typed command",()-> {
             result.setText("Working…");
-            dispatcher.dispatch(command.getText().toString(),result::setText);
+            dispatcher.dispatch(command.getText().toString(),answer->{result.setText(answer);refreshSummary();});
         });
         navButton(composer,"Ask AI",()->askQuestion(command,result,shareHistory));
-        root.addView(composer);
+        conversation.addView(composer);
         LinearLayout localControls=new LinearLayout(this);localControls.setOrientation(LinearLayout.HORIZONTAL);
         navButton(localControls,"Ask local",()->askLocalQuestion(command,result,shareHistory));
         navButton(localControls,"Stop local AI",()->{
             if(localChatLiteRt!=null){localChatCancelled=true;cancelTrial(localChatLiteRt);result.setText("Stopping local generation…");}
         });
-        root.addView(localControls);root.addView(result);
-        root.addView(text("Ask AI sends your question to the configured provider. Previous AI turns are shared only if you check the box for that request. Device commands and memories remain local.",13,MUTED));
-        root.addView(text("Device tools and settings",22,INK));
-        button(root,"1. Allow floating button",() -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName()))));
-        button(root,"2. Allow voice & notifications",() -> {
+        conversation.addView(localControls);conversation.addView(result);
+        conversation.addView(text("Ask AI uses your configured provider. Ask local stays on this device. Check the box only when you want to share recent AI turns; your notes and device actions stay private.",12,MUTED));
+        LinearLayout voiceCard=card(root);
+        TextView deviceTitle=text("Floating assistant",20,INK);deviceTitle.setTypeface(null,android.graphics.Typeface.BOLD);voiceCard.addView(deviceTitle);
+        voiceCard.addView(text("Tap the floating button to speak. Permissions stay under your control.",13,MUTED));
+        LinearLayout advanced=card(root);
+        advanced.setVisibility(View.GONE);
+        button(voiceCard,"Settings & permissions",()->{
+            boolean show=advanced.getVisibility()!=View.VISIBLE;
+            advanced.setVisibility(show?View.VISIBLE:View.GONE);
+            if(show)advanced.post(()->{if(root.getParent() instanceof ScrollView outer)outer.smoothScrollTo(0,advanced.getTop());});
+        });
+        button(advanced,"Hide settings",()->advanced.setVisibility(View.GONE));
+        button(advanced,"1. Allow floating button",() -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName()))));
+        button(advanced,"2. Allow voice & notifications",() -> {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}, 10);
             else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 10);
         });
-        button(root,"3. Enable exact reminders",() -> {
+        button(advanced,"3. Enable exact reminders",() -> {
             if (Build.VERSION.SDK_INT >= 31) startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:"+getPackageName())));
             else Toast.makeText(this,"Exact alarms supported",Toast.LENGTH_SHORT).show();
         });
-        button(root,"Start floating assistant",() -> {
+        button(voiceCard,"Start floating assistant",() -> {
             if (!Settings.canDrawOverlays(this) || checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
                 Toast.makeText(this,"Allow floating button and microphone first",Toast.LENGTH_LONG).show(); return;
             }
             startForegroundService(new Intent(this,FloatingService.class));
         });
-        button(root,"Stop floating assistant",() -> stopService(new Intent(this,FloatingService.class)));
-        button(root,"View local notes and shopping list",()-> {
+        button(voiceCard,"Stop floating assistant",() -> stopService(new Intent(this,FloatingService.class)));
+        button(advanced,"View local notes and shopping list",()-> {
             LocalStore store=new LocalStore(this);
             String notes=String.join("\n",store.read("notes")), shopping=String.join("\n",store.read("shopping"));
             TextView details=new TextView(this);details.setText("Notes:\n"+notes+"\n\nShopping:\n"+shopping);
             ScrollView list=new ScrollView(this);list.addView(details);
             new AlertDialog.Builder(this).setTitle("Local data").setView(list).setPositiveButton("Close",null).show();
         });
-        button(root,"Clear notes and shopping list",()->new AlertDialog.Builder(this)
+        button(advanced,"Clear notes and shopping list",()->new AlertDialog.Builder(this)
             .setTitle("Clear local notes and shopping list?")
             .setMessage("This deletes saved notes and shopping items on this phone. Reminders are not changed.")
             .setPositiveButton("Clear",(d,w)->{
                 boolean removed=new LocalStore(this).clearNotesAndShopping();
-                Toast.makeText(this,removed?"Local notes and shopping list cleared.":"Could not clear saved data.",Toast.LENGTH_SHORT).show();
+                Toast.makeText(this,removed?"Local notes and shopping list cleared.":"Could not clear saved data.",Toast.LENGTH_SHORT).show();refreshSummary();
             }).setNegativeButton("Cancel",null).show());
-        button(root,"Command examples",()->{
+        button(advanced,"Command examples",()->{
             TextView help=new TextView(this);
             help.setText("Notes and lists\n• note buy milk 1 litre\n• shopping carrots 1 kg\n• read notes\n• shopping list\n\nReminders and Clock\n• remind me tomorrow at 16:20 and 16:25 to meeting\n• cancel reminder tomorrow at 16:20\n• read reminders\n• alarm at 7:30 am wake up\n• show alarms\n\nKannada examples\n• ನೋಟ್ ಮಾಡು ಹಾಲು\n• ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೬:೨೦ಕ್ಕೆ ಮೀಟಿಂಗ್\n\nNative app handoffs\n• calendar event tomorrow 09:00 to 09:30 lecture\n• draft WhatsApp hello\n• read WhatsApp (optional notification access only)\n• Hi Saha, open Calendar\n• open app Settings\n• open Zoom (create meeting in Zoom)\n• draft Zoom link <participant join link>\n\nAI\n• ask AI explain this (only with a configured provider)\n\nAndroid battery saving may delay reminders. Clock, calendar and WhatsApp handoffs must be checked in the destination app.");
             help.setPadding(24,12,24,12);
             ScrollView list=new ScrollView(this);list.addView(help);
             new AlertDialog.Builder(this).setTitle("Saha command examples").setView(list).setPositiveButton("Close",null).show();
         });
-        button(root,"Voice language",this::voiceDialog);
-        button(root,"WhatsApp notification access",this::notificationAccessDialog);
-        button(root,"Local AI engine options (evaluation)",this::localEngineDialog);
-        button(root,"llama.cpp model trial",()->localTrialDialog(false));
-        button(root,"LiteRT-LM model trial",()->localTrialDialog(true));
-        button(root,"Compare local engine quality",this::benchmarkChoice);
-        button(root,"AI connection settings (HTTPS)",this::connectionDialog);
+        button(advanced,"Voice language",this::voiceDialog);
+        button(advanced,"WhatsApp notification access",this::notificationAccessDialog);
+        button(advanced,"Local AI engine options (evaluation)",this::localEngineDialog);
+        button(advanced,"llama.cpp model trial",()->localTrialDialog(false));
+        button(advanced,"LiteRT-LM model trial",()->localTrialDialog(true));
+        button(advanced,"Compare local engine quality",this::benchmarkChoice);
+        button(advanced,"AI connection settings (HTTPS)",this::connectionDialog);
         updater=new AppUpdater(this);
-        if(updater.available())button(root,"Check for updates",()->updater.check(true));
-        ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
+        if(updater.available())button(voiceCard,"Check for updates",()->updater.check(true));
+        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);root.setFocusableInTouchMode(true);scroll.addView(root); setContentView(scroll);root.requestFocus();
         updater.check(false);
     }
     private int dp(int size){return Math.round(size*getResources().getDisplayMetrics().density);}
@@ -152,9 +171,45 @@ public class MainActivity extends Activity {
         TextView view=new TextView(this);view.setText(label);view.setTextSize(size);view.setTextColor(color);
         view.setPadding(dp(8),dp(6),dp(8),dp(6));return view;
     }
+    private android.graphics.drawable.GradientDrawable shape(int fill,int stroke,int radius){
+        android.graphics.drawable.GradientDrawable drawable=new android.graphics.drawable.GradientDrawable();
+        drawable.setColor(fill);drawable.setCornerRadius(dp(radius));drawable.setStroke(dp(1),stroke);return drawable;
+    }
+    private LinearLayout card(LinearLayout parent){
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));
+        card.setBackground(shape(0xffffffff,0xffd6e6dd,18));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);lp.bottomMargin=dp(4);parent.addView(card,lp);return card;
+    }
+    private void styleButton(Button b,boolean primary){
+        b.setAllCaps(false);b.setMinHeight(dp(48));b.setTextSize(13);b.setTextColor(primary?0xffffffff:INK);
+        int fill=primary?ACCENT:0xffeaf2ee;
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22608475),
+            shape(fill,primary?ACCENT:0xffd4e5da,12),null));
+        b.setPadding(dp(6),dp(8),dp(6),dp(8));
+    }
     private void navButton(LinearLayout row,String label,Runnable action){
-        Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(13);
-        b.setOnClickListener(v->action.run());row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        Button b=new Button(this);b.setText(label);styleButton(b,label.equals("Ask AI")||label.equals("Ask local"));
+        b.setOnClickListener(v->action.run());LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+        params.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(b,params);
+    }
+    private void refreshSummary(){
+        if(workspaceSummary==null)return;
+        LocalStore memory=new LocalStore(this);
+        int notes=memory.read("notes").size(),shopping=memory.read("shopping").size(),reminders=new ReminderStore(this).all().size();
+        workspaceSummary.setText("Workspace  •  "+notes+" notes  ·  "+shopping+" shopping  ·  "+reminders+" reminders  ·  "+chats.sessions().size()+" chats");
+    }
+    private void clearComposer(){
+        if(composerInput!=null)composerInput.setText("");if(composerResult!=null)composerResult.setText("");
+        if(historyConsent!=null)historyConsent.setChecked(false);
+    }
+    private void bubble(String heading,String value,boolean fromUser){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackground(shape(fromUser?0xffdceee4:0xffffffff,fromUser?0xffc5e0d0:0xffdce8df,14));
+        row.setPadding(dp(10),dp(6),dp(10),dp(6));
+        TextView name=text(heading,12,MUTED);name.setTypeface(null,android.graphics.Typeface.BOLD);row.addView(name);
+        TextView content=text(value,15,INK);content.setTextIsSelectable(true);row.addView(content);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.setMargins(dp(fromUser?32:8),dp(5),dp(fromUser?8:32),dp(5));chatMessages.addView(row,params);
     }
     private void refreshConnectionStatus(){
         if(connectionStatus==null)return;
@@ -162,19 +217,19 @@ public class MainActivity extends Activity {
         connectionStatus.setText(c.isEnabled()?"AI • "+c.model()+" • "+c.status():"Offline tools ready • AI provider not connected");
     }
     private void refreshChat(){
-        if(chatHistory==null)return;
+        if(chatMessages==null)return;
         ChatArchive.Session session=chats.session(currentChat);
-        chatTitle.setText(session.title());
-        StringBuilder transcript=new StringBuilder();
-        for(ChatArchive.Turn turn:session.turns()){
-            transcript.append("You: ").append(turn.question()).append("\n\nSaha: ").append(turn.answer()).append("\n\n");
+        chatTitle.setText(session.title());chatMessages.removeAllViews();
+        if(session.turns().isEmpty())bubble("Saha","Start a conversation, run a device command, or ask a configured AI.",false);
+        else for(ChatArchive.Turn turn:session.turns()){
+            bubble("You",turn.question(),true);bubble("Saha • "+turn.source(),turn.answer(),false);
         }
-        chatHistory.setText(transcript.length()==0?"Start a new conversation. Ask a question with Ask AI, or run a device command below.":transcript.toString().trim());
-        chatHistory.post(()->{if(chatHistory.getParent() instanceof ScrollView scroll)scroll.fullScroll(View.FOCUS_DOWN);});
+        historyScroll.post(()->historyScroll.scrollTo(0,chatMessages.getHeight()));
+        refreshSummary();
     }
     private void newChat(){
         if(chatBusy){Toast.makeText(this,"Wait for the current AI question.",Toast.LENGTH_SHORT).show();return;}
-        String id=chats.newChat();if(!id.isEmpty()){currentChat=id;refreshChat();}
+        String id=chats.newChat();if(!id.isEmpty()){currentChat=id;clearComposer();refreshChat();}
     }
     private void askQuestion(EditText input,TextView result,CheckBox shareHistory){
         if(chatBusy){result.setText("An AI question is already in progress.");return;}
@@ -187,7 +242,7 @@ public class MainActivity extends Activity {
         var past=chats.session(id).turns().stream().map(t->new org.saha.ai.core.ConversationContext.Turn(t.question(),t.answer())).collect(java.util.stream.Collectors.toList());
         dispatcher.askQuestion(question,past,approved,response->{
             chatBusy=false;result.setText(response);refreshConnectionStatus();
-            if(!chats.append(id,question,response))result.append("\nChat history could not be saved.");
+            if(!chats.append(id,question,response,"HTTPS"))result.append("\nChat history could not be saved.");
             else if(id.equals(currentChat)){input.setText("");refreshChat();}
         });
     }
@@ -222,7 +277,7 @@ public class MainActivity extends Activity {
                 if(localChatCancelled){result.setText("Local generation stopped. No remote provider was contacted.");return;}
                 result.setText(reply);
                 if(success){
-                    if(!chats.append(id,question,reply))result.append("\nChat history could not be saved.");
+                    if(!chats.append(id,question,reply,"Local"))result.append("\nChat history could not be saved.");
                     else if(id.equals(currentChat)){input.setText("");refreshChat();}
                 }
             });
@@ -232,12 +287,15 @@ public class MainActivity extends Activity {
         if(chatBusy){Toast.makeText(this,"Wait for the current AI question.",Toast.LENGTH_SHORT).show();return;}
         var sessions=chats.sessions();
         if(sessions.isEmpty()){new AlertDialog.Builder(this).setTitle("Recent chats").setMessage("No saved AI chats yet.").setPositiveButton("Close",null).show();return;}
-        String[] labels=sessions.stream().map(s->s.title()+" • "+s.turns().size()+" replies").toArray(String[]::new);
+        String[] labels=sessions.stream().map(s->s.title()+" • "+s.turns().size()+" replies\n"+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(s.updated()))).toArray(String[]::new);
         new AlertDialog.Builder(this).setTitle("Recent chats").setItems(labels,(d,w)->{
-            if(chats.select(sessions.get(w).id())){currentChat=sessions.get(w).id();refreshChat();}
-        }).setNeutralButton("Clear history",(d,w)->new AlertDialog.Builder(this).setTitle("Delete all AI chat history?")
-            .setMessage("Saved conversations on this phone will be deleted. Notes, shopping lists and reminders are not affected.")
-            .setPositiveButton("Delete",(a,b)->{if(chats.clear())newChat();}).setNegativeButton("Cancel",null).show())
+            if(chats.select(sessions.get(w).id())){currentChat=sessions.get(w).id();clearComposer();refreshChat();}
+        }).setNeutralButton("Manage history",(d,w)->new AlertDialog.Builder(this).setTitle("Manage local chat history")
+            .setItems(new String[]{"Delete current chat","Delete all chats"},(a,b)->new AlertDialog.Builder(this)
+                .setTitle(b==0?"Delete current chat?":"Delete all AI chats?")
+                .setMessage("This removes the selected local conversation data. Notes, lists and reminders are not affected.")
+                .setPositiveButton("Delete",(x,y)->{boolean ok=b==0?chats.delete(currentChat):chats.clear();if(ok)newChat();else Toast.makeText(this,"Could not delete chat history.",Toast.LENGTH_SHORT).show();})
+                .setNegativeButton("Cancel",null).show()).setNegativeButton("Close",null).show())
             .setNegativeButton("Close",null).show();
     }
     private void memoriesDialog(){
@@ -366,7 +424,7 @@ public class MainActivity extends Activity {
         dialog.setOnDismissListener(d->{password.setText("");confirm.setText("");});
         dialog.show();
     }
-    private void finishBackup(String message){backupBusy=false;if(!isDestroyed()&&!isFinishing())Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+    private void finishBackup(String message){backupBusy=false;if(!isDestroyed()&&!isFinishing()){Toast.makeText(this,message,Toast.LENGTH_LONG).show();refreshSummary();}}
     private void previewBackup(org.saha.ai.core.MemoryTransfer.Snapshot snapshot){
         String summary="Notes ("+snapshot.notes().size()+")\n"+String.join("\n",snapshot.notes())+
             "\n\nShopping ("+snapshot.shopping().size()+")\n"+String.join("\n",snapshot.shopping());
@@ -565,9 +623,9 @@ public class MainActivity extends Activity {
         }));dialog.show();
     }
     @Override public void onDestroy(){if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();LlamaTrialNative.cancel();LiteRtTrialRuntime.cancel();localTrialWorker.shutdownNow();backupWorker.shutdown();super.onDestroy();}
-    @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this);refreshConnectionStatus(); }
+    @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this);refreshConnectionStatus();refreshSummary(); }
     private void button(LinearLayout root,String label,Runnable action){
-        Button b=new Button(this); b.setText(label); b.setAllCaps(false);
-        b.setOnClickListener(v->action.run()); root.addView(b);
+        Button b=new Button(this); b.setText(label);styleButton(b,false);
+        b.setOnClickListener(v->action.run()); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(dp(3),dp(3),dp(3),dp(3));root.addView(b,lp);
     }
 }

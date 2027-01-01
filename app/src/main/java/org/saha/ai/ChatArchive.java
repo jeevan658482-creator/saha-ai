@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Local-only, bounded history of explicit AI questions. Never stores tool/notification output. */
 final class ChatArchive {
-    record Turn(String question,String answer,long timestamp) {}
+    record Turn(String question,String answer,long timestamp,String source) {}
     record Session(String id,String title,long updated,List<Turn> turns) {}
     private static final int MAX_SESSIONS=20,MAX_TURNS=30,MAX_ANSWER=8192;
     private final SharedPreferences prefs;
@@ -37,7 +37,7 @@ final class ChatArchive {
                 List<Turn> turns=new ArrayList<>();
                 for(int j=Math.max(0,raw.length()-MAX_TURNS);j<raw.length();j++){
                     JSONObject t=raw.getJSONObject(j);
-                    turns.add(new Turn(t.getString("question"),t.getString("answer"),t.getLong("timestamp")));
+                    turns.add(new Turn(t.getString("question"),t.getString("answer"),t.getLong("timestamp"),t.optString("source","AI")));
                 }
                 out.add(new Session(obj.getString("id"),obj.getString("title"),obj.getLong("updated"),List.copyOf(turns)));
             }
@@ -48,14 +48,15 @@ final class ChatArchive {
         for(Session s:sessions())if(s.id().equals(id))return s;
         return new Session(id,"New chat",0,List.of());
     }
-    synchronized boolean append(String id,String question,String answer){
+    synchronized boolean append(String id,String question,String answer){return append(id,question,answer,"AI");}
+    synchronized boolean append(String id,String question,String answer,String source){
         if(id==null||id.isEmpty()||question==null||question.isBlank()||question.length()>2000||answer==null)return false;
         try{
             List<Session> sessions=new ArrayList<>(sessions());
             Session old=session(id);
             List<Turn> turns=new ArrayList<>(old.turns());
             long now=System.currentTimeMillis();
-            turns.add(new Turn(question,answer.length()>MAX_ANSWER?answer.substring(0,MAX_ANSWER)+"…":answer,now));
+            turns.add(new Turn(question,answer.length()>MAX_ANSWER?answer.substring(0,MAX_ANSWER)+"…":answer,now,("Local".equals(source)||"HTTPS".equals(source))?source:"AI"));
             if(turns.size()>MAX_TURNS)turns.remove(0);
             String title=old.turns().isEmpty()?question.replaceAll("\\s+"," ").trim():old.title();
             if(title.length()>56)title=title.substring(0,56)+"…";
@@ -75,7 +76,7 @@ final class ChatArchive {
             JSONArray arr=new JSONArray();
             for(Session s:sessions.subList(0,Math.min(MAX_SESSIONS,sessions.size()))){
                 JSONArray turns=new JSONArray();
-                for(Turn t:s.turns())turns.put(new JSONObject().put("question",t.question()).put("answer",t.answer()).put("timestamp",t.timestamp()));
+                for(Turn t:s.turns())turns.put(new JSONObject().put("question",t.question()).put("answer",t.answer()).put("timestamp",t.timestamp()).put("source",t.source()));
                 arr.put(new JSONObject().put("id",s.id()).put("title",s.title()).put("updated",s.updated()).put("turns",turns));
             }
             return prefs.edit().putString("sessions",arr.toString()).commit();
