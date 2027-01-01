@@ -3,6 +3,8 @@
 Never run on a personal phone. Uses a synthetic note and Android installer consent.
 """
 import re, subprocess, time, xml.etree.ElementTree as E
+import base64, hashlib, hmac, struct, tempfile
+from pathlib import Path
 
 def adb(*args):
     return subprocess.check_output(["adb",*args],text=True,stderr=subprocess.STDOUT)
@@ -69,8 +71,7 @@ def note(command,prefer_up=False):
     # Replace, rather than append, so each test exercises exactly its own command.
     existing=field.get("text","")
     if existing:
-        # MOVE_END may stop at the end of the current wrapped line. Clear both
-        # sides of the cursor so a prior multiline command cannot leak through.
+        # MOVE_END can stop at the end of the current wrapped line.
         count=min(2100,len(existing)+1)
         adb("shell","input","keyevent",*["KEYCODE_FORWARD_DEL"]*count)
         adb("shell","input","keyevent",*["KEYCODE_DEL"]*count)
@@ -82,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==16,"old version installed"
+assert version()==17,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -104,9 +105,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=17:time.sleep(2)
-assert version()==17,"new version installed through app"
-print("Installed version 17 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=18:time.sleep(2)
+assert version()==18,"new version installed through app"
+print("Installed version 18 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -175,4 +176,47 @@ tap(scroll_until(matches("Memories","org.saha.ai"),prefer_up=True))
 wait_for(lambda n:"natural-command-marker" in n.get("text","") and n.get("package")=="org.saha.ai")
 wait_for(lambda n:"1 kg carrot" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("New natural-language note and shopping entry saved.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 16 -> 17; verified installer, retained data and natural commands")
+tap(wait_for(matches("Close","org.saha.ai")))
+tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
+wait_for(lambda n:"Device pairing • Not connected" in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(wait_for(matches("Device pairing","org.saha.ai")))
+wait_for(matches("Pair another Saha device","org.saha.ai"))
+tap(wait_for(matches("Begin pairing","org.saha.ai")))
+wait_for(matches("Exchange public invitations","org.saha.ai"))
+invite=wait_for(lambda n:n.get("text","").startswith("SAHA1.") and n.get("class")=="android.widget.TextView").get("text")
+remote=base64.urlsafe_b64decode(invite[6:]+"="*((-len(invite[6:]))%4))
+# Independent disposable test peer; derive the same code from public invitation
+# using OpenSSL ECDH and Python HMAC, not Saha implementation or user keys.
+with tempfile.TemporaryDirectory() as td:
+    td=Path(td); remote_file=td/"remote.der"; remote_file.write_bytes(remote)
+    key=td/"peer.pem"
+    subprocess.run(["openssl","genpkey","-algorithm","EC","-pkeyopt","ec_paramgen_curve:P-256","-out",str(key)],check=True)
+    pub=subprocess.check_output(["openssl","pkey","-in",str(key),"-pubout","-outform","DER"])
+    secret=subprocess.check_output(["openssl","pkeyutl","-derive","-inkey",str(key),"-peerkey",str(remote_file),"-peerform","DER"])
+    label=b"SahaDevicePair-v1"
+    first,second=sorted([remote,pub])
+    transcript=struct.pack(">H",len(label))+label+struct.pack(">I",len(first))+first+struct.pack(">I",len(second))+second
+    prk=hmac.digest(hashlib.sha256(b"Saha paired memory v1").digest(),secret,"sha256")
+    short=hmac.digest(prk,b"verify-code"+transcript+b"\x01","sha256")[:4].hex().upper()
+    code=short[:4]+"-"+short[4:]
+    peer_invite="SAHA1."+base64.urlsafe_b64encode(pub).decode().rstrip("=")
+field=wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai")
+tap(field)
+adb("shell","input","text",peer_invite)
+if "mInputShown=true" in adb("shell","dumpsys","input_method"):adb("shell","input","keyevent","KEYCODE_BACK")
+tap(wait_for(matches("Compare code","org.saha.ai")))
+wait_for(matches("Verify both device codes","org.saha.ai"))
+wait_for(lambda n:code in n.get("text","") and n.get("package")=="org.saha.ai")
+print("Independent test peer derived identical verification code.",flush=True)
+tap(wait_for(matches("Codes match","org.saha.ai")))
+tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
+wait_for(lambda n:"Device pairing • Locally confirmed peer" in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(wait_for(matches("Device pairing","org.saha.ai")))
+wait_for(matches("Locally confirmed peer","org.saha.ai"))
+tap(wait_for(matches("Manage pairing","org.saha.ai")))
+tap(wait_for(matches("Disconnect peer","org.saha.ai")))
+tap(wait_for(matches("Disconnect","org.saha.ai")))
+tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
+wait_for(lambda n:"Device pairing • Not connected" in n.get("text","") and n.get("package")=="org.saha.ai")
+print("Pairing UI confirmed and disconnected synthetic peer.",flush=True)
+print("SAHA_LIVE_UPDATE_PASS version 17 -> 18; retained notes and verified pairing with disposable peer")
