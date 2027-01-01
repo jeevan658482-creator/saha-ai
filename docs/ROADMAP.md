@@ -51,3 +51,6 @@ Implemented: initial native Android source, foreground floating control, determi
 
 ### Development build 0.6.0
 - Explicit alarm handoff to the installed Android Clock app without requesting bypass of its UI; the user checks the result there. Kannada reminder grammar accepts explicit date/time tokens, Kannada digits and multiple times; unsupported spoken number phrases do not guess. Actual on-device speech validation remains pending.
+
+### Development build 0.6.1
+- Setup includes a local command examples panel and a help command so the user can discover supported offline actions without contacting an AI provider.

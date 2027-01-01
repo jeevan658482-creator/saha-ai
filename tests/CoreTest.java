@@ -126,6 +126,10 @@ class CoreTest {
         check(knMessages.handle("ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೬:೨೦ಕ್ಕೆ ಹಾಲು ೨ ಲೀಟರ್").contains("16:20"),"localized date and exact time");
         check(savedMessages.equals(List.of("ಹಾಲು ೨ ಲೀಟರ್")),"Kannada reminder message not changed");
         check(e3.handle("alarm at 0:00 pm bad").contains("invalid"),"invalid 12-hour alarm");
+        int beforeHelp=times.size();
+        check(engine.handle("help").contains("remind me tomorrow at 16:20"),"command help");
+        check(engine.handle("ಸಹಾಯ").contains("shopping list"),"Kannada help alias");
+        check(times.size()==beforeHelp,"help does not execute actions");
         System.out.println(testCount+" core checks passed.");
     }
 }

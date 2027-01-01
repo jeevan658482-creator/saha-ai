@@ -63,6 +63,8 @@ public final class CommandEngine {
             text="remind me "+date+"at "+times+" to "+km.group(3);
         }
         String lower = text.toLowerCase(Locale.ROOT);
+        if(lower.equals("help")||lower.equals("commands")||lower.equals("ಸಹಾಯ"))
+            return "Try: note buy milk; shopping list; read notes; remind me tomorrow at 16:20 to meeting; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; ask AI a question (only when connected).";
         if (lower.equals("read notes") || lower.equals("what did i note") ||
                 lower.equals("ನೋಟ್ ಓದು") || lower.equals("ನಾನು ಏನು ಹೇಳಿದ್ದೆ") || lower.equals("ನೋಟ್ ಹೇಳು")) return read("notes");
         if (lower.equals("shopping list") || lower.equals("read shopping list") ||
