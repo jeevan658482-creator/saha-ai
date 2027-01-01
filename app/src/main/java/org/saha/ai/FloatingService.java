@@ -29,10 +29,13 @@ public class FloatingService extends Service implements RecognitionListener {
         nm.createNotificationChannel(new NotificationChannel("saha_active","Saha assistant",NotificationManager.IMPORTANCE_LOW));
         PendingIntent stop=PendingIntent.getService(this,99,new Intent(this,FloatingService.class).setAction("STOP"),
                 PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        startForeground(10,new Notification.Builder(this,"saha_active")
+        Notification.Builder notification=new Notification.Builder(this,"saha_active")
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Saha AI")
                 .setContentText("Tap the floating button to listen; microphone is not continuously listening.")
-                .setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build());
+                .setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build());
+        // Android 12+ otherwise may defer this important user-visible Stop control.
+        if(Build.VERSION.SDK_INT>=31)notification.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        startForeground(10,notification.build());
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
         engine=new org.saha.ai.core.CommandEngine(new LocalStore(this),
             ReminderReceiver.actions(this),Clock.systemDefaultZone(),new AndroidActions(this));

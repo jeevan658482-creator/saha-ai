@@ -92,6 +92,14 @@ public class SahaSmokeRunner extends Instrumentation {
             check(b!=null,label+" control exists");b.performClick();
         });
     }
+    private android.app.PendingIntent foregroundStopAction(NotificationManager nm){
+        for(StatusBarNotification entry:nm.getActiveNotifications()){
+            if(entry.getId()!=10||entry.getNotification().actions==null)continue;
+            for(android.app.Notification.Action action:entry.getNotification().actions)
+                if("Stop".contentEquals(action.title)&&action.actionIntent!=null)return action.actionIntent;
+        }
+        return null;
+    }
     private void verifyOverlay(Context target,Activity activity) throws Exception{
         check(android.provider.Settings.canDrawOverlays(target),"overlay permission granted on disposable emulator");
         check(target.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED,
@@ -102,11 +110,24 @@ public class SahaSmokeRunner extends Instrumentation {
             while(android.os.SystemClock.elapsedRealtime()<deadline&&!overlayWindowPresent())Thread.sleep(200);
             check(overlayWindowPresent(),"real floating overlay window attached");
             NotificationManager nm=target.getSystemService(NotificationManager.class);
-            check(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n->n.getId()==10),"foreground stop notification exists");
-        }finally{click(activity,"Stop floating assistant");}
-        long deadline=android.os.SystemClock.elapsedRealtime()+15000;
-        while(android.os.SystemClock.elapsedRealtime()<deadline&&overlayWindowPresent())Thread.sleep(200);
-        check(!overlayWindowPresent(),"floating overlay removed on stop");
+            // Notification posting is asynchronous even when deferred visibility is disabled.
+            long notificationDeadline=android.os.SystemClock.elapsedRealtime()+15000;
+            android.app.PendingIntent stop=foregroundStopAction(nm);
+            while(android.os.SystemClock.elapsedRealtime()<notificationDeadline&&stop==null){
+                Thread.sleep(200);stop=foregroundStopAction(nm);
+            }
+            check(stop!=null,"foreground notification exposes actual Stop action");
+            stop.send();
+            long removal=android.os.SystemClock.elapsedRealtime()+15000;
+            while(android.os.SystemClock.elapsedRealtime()<removal&&overlayWindowPresent())Thread.sleep(200);
+            check(!overlayWindowPresent(),"notification Stop removed floating overlay");
+            long notificationRemoval=android.os.SystemClock.elapsedRealtime()+5000;
+            while(android.os.SystemClock.elapsedRealtime()<notificationRemoval&&foregroundStopAction(nm)!=null)Thread.sleep(200);
+            check(foregroundStopAction(nm)==null,"foreground notification removed after Stop");
+        }finally{
+            // Always clean up the disposable emulator, including after assertion failure.
+            click(activity,"Stop floating assistant");
+        }
     }
     @Override public void onStart(){
         Bundle result=new Bundle();
