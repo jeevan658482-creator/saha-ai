@@ -93,9 +93,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=12:time.sleep(2)
-assert version()==12,"new version installed through app"
-print("Installed version 12 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=13:time.sleep(2)
+assert version()==13,"new version installed through app"
+print("Installed version 13 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -129,4 +129,6 @@ print("Retained note verified in Memories screen.",flush=True)
 tap(wait_for(matches("Close","org.saha.ai")))
 scroll_until(matches("Ask local","org.saha.ai"))
 print("Local chat control visible after in-app update.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 11 -> 12; verified installer, local chat control and retained note")
+scroll_until(matches("Installed apps","org.saha.ai"),prefer_up=True)
+print("Installed apps control visible after in-app update.",flush=True)
+print("SAHA_LIVE_UPDATE_PASS version 11 -> 13; verified installer, local chat control and retained note")
