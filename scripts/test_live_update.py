@@ -9,6 +9,7 @@ def adb(*args):
 
 def xml():
     try:
+        adb("shell","rm","-f","/sdcard/saha-update-ui.xml")
         adb("shell","uiautomator","dump","/sdcard/saha-update-ui.xml")
         return E.fromstring(adb("exec-out","cat","/sdcard/saha-update-ui.xml"))
     except (subprocess.CalledProcessError,E.ParseError):return E.Element("hierarchy")
@@ -21,6 +22,7 @@ def wait_for(predicate,seconds=35):
         match=next((n for n in nodes() if predicate(n)),None)
         if match is not None:return match
         time.sleep(1)
+    print("Last synthetic test UI:", [(n.get("text"),n.get("resource-id"),n.get("package")) for n in nodes() if n.get("text") or n.get("resource-id")][:60],flush=True)
     raise RuntimeError("Expected UI element not found")
 
 def tap(n):
@@ -28,7 +30,7 @@ def tap(n):
     adb("shell","input","tap",str((b[0]+b[2])//2),str((b[1]+b[3])//2))
 
 def matches(text,pkg=None):
-    return lambda n:n.get("text")==text and (pkg is None or n.get("package")==pkg)
+    return lambda n:n.get("text","").casefold()==text.casefold() and (pkg is None or n.get("package")==pkg)
 
 def visible(text,pkg=None):
     return next((n for n in nodes() if matches(text,pkg)(n)),None)
@@ -72,9 +74,12 @@ adb("shell","svc","wifi","enable");adb("shell","svc","data","enable")
 time.sleep(6)
 tap(scroll_find("Check for updates"))
 wait_for(matches("Saha AI update available","org.saha.ai"),90)
-tap(wait_for(matches("Update","org.saha.ai")))
+print("Official release dialog detected.",flush=True)
+tap(wait_for(lambda n:matches("Update","org.saha.ai")(n) and n.get("clickable")=="true"))
+print("App update button accepted.",flush=True)
 # Explicit confirmation in Android's package installer, not adb install.
-approve=wait_for(lambda n:n.get("text") in ("Update","Install") and "packageinstaller" in n.get("package",""),120)
+approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") and "packageinstaller" in n.get("package","") and n.get("clickable")=="true",120)
+print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
 while time.monotonic()<end and version()!=10:time.sleep(2)
