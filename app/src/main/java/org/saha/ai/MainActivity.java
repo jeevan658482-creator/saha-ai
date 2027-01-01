@@ -32,7 +32,9 @@ public class MainActivity extends Activity {
     private final int INK=0xff16332e, MUTED=0xff47675f, ACCENT=0xff316d66;
     private final ExecutorService localTrialWorker=Executors.newSingleThreadExecutor();
     private Future<?> localTask;
-    private static final int PICK_GGUF=402,PICK_LITERT=403;
+    private static final int PICK_GGUF=402,PICK_LITERT=403,EXPORT_MEMORY=404,IMPORT_MEMORY=405;
+    private final ExecutorService backupWorker=Executors.newSingleThreadExecutor();
+    private boolean backupBusy;
     private File modelDirectory(boolean liteRt){return new File(getNoBackupFilesDir(),liteRt?"litert-model-trial":"llama-model-trial");}
     private File importedModel(boolean liteRt){return new File(modelDirectory(liteRt),liteRt?"chosen-model.litertlm":"chosen-model.gguf");}
     private boolean trialAvailable(boolean liteRt){return liteRt?LiteRtTrialRuntime.available():LlamaTrialNative.available();}
@@ -66,6 +68,9 @@ public class MainActivity extends Activity {
         LinearLayout tools=new LinearLayout(this);tools.setOrientation(LinearLayout.HORIZONTAL);
         navButton(tools,"Memories",this::memoriesDialog);navButton(tools,"Plugins",this::pluginsDialog);
         navButton(tools,"Connections",this::connectionsOverview);root.addView(tools);
+        LinearLayout actionNav=new LinearLayout(this);actionNav.setOrientation(LinearLayout.HORIZONTAL);
+        navButton(actionNav,"Installed apps",this::appsDialog);
+        navButton(actionNav,"Device actions",this::actionsDialog);root.addView(actionNav);
         chatTitle=text("",20,INK);root.addView(chatTitle);
         chatHistory=text("",15,INK);chatHistory.setTextIsSelectable(true);
         ScrollView historyScroll=new ScrollView(this);
@@ -241,18 +246,139 @@ public class MainActivity extends Activity {
         String reminders=engine.handle("read reminders");
         TextView content=text("Notes\n"+(notes.isBlank()?"No notes":notes)+"\n\nShopping\n"+(shopping.isBlank()?"Empty list":shopping)+"\n\nReminders\n"+reminders,16,INK);
         ScrollView scroll=new ScrollView(this);scroll.addView(content);
-        new AlertDialog.Builder(this).setTitle("Memories on this device").setView(scroll).setPositiveButton("Close",null).show();
+        new AlertDialog.Builder(this).setTitle("Memories on this device").setView(scroll)
+            .setNeutralButton("Transfer / backup",(d,w)->backupMenu()).setPositiveButton("Close",null).show();
     }
     private boolean installed(String pkg){
         try{getPackageManager().getPackageInfo(pkg,0);return true;}catch(PackageManager.NameNotFoundException e){return false;}
     }
+    private void appsDialog(){
+        AndroidActions actions=new AndroidActions(this);var apps=actions.launchableApps();
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+        EditText query=new EditText(this);query.setHint("Search installed apps");content.addView(query);
+        ListView list=new ListView(this);content.addView(list,new LinearLayout.LayoutParams(-1,dp(320)));
+        java.util.List<AndroidActions.AppEntry> visible=new java.util.ArrayList<>();
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new java.util.ArrayList<>());
+        list.setAdapter(adapter);
+        Runnable filter=()->{
+            String text=query.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);visible.clear();adapter.clear();
+            for(var app:apps)if(app.label().toLowerCase(java.util.Locale.ROOT).contains(text)||app.packageName().toLowerCase(java.util.Locale.ROOT).contains(text)){
+                visible.add(app);adapter.add(app.label()+"\n"+app.packageName());
+            }
+            adapter.notifyDataSetChanged();
+        };
+        query.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){filter.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Installed apps").setView(content).setNegativeButton("Close",null).create();
+        list.setOnItemClickListener((a,v,position,id)->{
+            if(position<visible.size()&&actions.openSelectedApp(visible.get(position)))dialog.dismiss();
+            else Toast.makeText(this,"That app could not be opened.",Toast.LENGTH_LONG).show();
+        });
+        filter.run();dialog.show();
+    }
+    private void actionsDialog(){
+        String[] labels={"Open Calendar","Show alarms","Open Settings","Search web","Search maps","Dial a number","Draft email","Draft SMS"};
+        String[] commands={"open Calendar","show alarms","open Settings","search web ","search maps ","dial ","draft email ","draft SMS "};
+        new AlertDialog.Builder(this).setTitle("Device actions").setItems(labels,(d,pos)->{
+            if(pos<3){dispatcher.dispatch(commands[pos],r->Toast.makeText(this,r,Toast.LENGTH_LONG).show());return;}
+            EditText input=new EditText(this);input.setHint(pos==6?"subject | message":pos==5?"Phone number":"Enter text");
+            new AlertDialog.Builder(this).setTitle(labels[pos]).setView(input)
+                .setMessage("Opens the relevant app. Saha does not send messages or place calls.")
+                .setPositiveButton("Open draft / search",(a,b)->dispatcher.dispatch(commands[pos]+input.getText().toString(),r->Toast.makeText(this,r,Toast.LENGTH_LONG).show()))
+                .setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Close",null).show();
+    }
     private void pluginsDialog(){
         String access=android.provider.Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
         boolean notification=access!=null&&java.util.Arrays.stream(access.split(":")).anyMatch(x->x.startsWith(getPackageName()+"/"));
-        String availability="Device tools • Available offline\nNotes, shopping lists, reminders and app launches.\n\nCalendar & Clock • Native handoff; review in destination.\n\nWhatsApp • "+(installed("com.whatsapp")||installed("com.whatsapp.w4b")?"Installed":"Not detected")+"; notification permission "+(notification?"granted":"not granted")+". Drafts require you to send.\n\nZoom • "+(installed("us.zoom.videomeetings")?"Installed":"Not detected")+"; app handoff only, no authenticated API.\n\nOrbit / device sync • Not connected.\nCodex / LM Studio • No native account connection.";
+        String availability="Device tools • Available offline\nNotes, shopping lists, reminders and app launches.\n\nCalendar, Clock, maps, web search, dialer, SMS and email • Native handoffs; review in destination.\n\nWhatsApp • "+(installed("com.whatsapp")||installed("com.whatsapp.w4b")?"Installed":"Not detected")+"; notification permission "+(notification?"granted":"not granted")+". Drafts require you to send.\n\nZoom • "+(installed("us.zoom.videomeetings")?"Installed":"Not detected")+"; app handoff only, no authenticated API.\n\nOrbit / device sync • Not connected.\nCodex / LM Studio • No native account connection.";
         TextView content=text(availability,15,INK);ScrollView scroll=new ScrollView(this);scroll.addView(content);
         new AlertDialog.Builder(this).setTitle("Plugins & integrations").setView(scroll)
             .setNeutralButton("WhatsApp permission",(d,w)->notificationAccessDialog()).setPositiveButton("Close",null).show();
+    }
+    private void backupMenu(){
+        if(backupBusy){Toast.makeText(this,"Memory transfer already running.",Toast.LENGTH_SHORT).show();return;}
+        new AlertDialog.Builder(this).setTitle("Encrypted memory transfer")
+            .setMessage("Export only notes and shopping lists to an encrypted file, then import it on another Saha device. No reminders, chats, credentials or notification data. You choose where the file goes; there is no automatic cloud sync. Keep the passphrase safe.")
+            .setPositiveButton("Export",(d,w)->chooseBackup(true))
+            .setNeutralButton("Import",(d,w)->chooseBackup(false)).setNegativeButton("Close",null).show();
+    }
+    private void chooseBackup(boolean export){
+        Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream");
+        if(export)intent.putExtra(Intent.EXTRA_TITLE,"Saha-memory.sahabackup");
+        else intent.setType("*/*");
+        try{startActivityForResult(intent,export?EXPORT_MEMORY:IMPORT_MEMORY);}
+        catch(ActivityNotFoundException e){Toast.makeText(this,"File picker is unavailable.",Toast.LENGTH_LONG).show();}
+    }
+    private void backupPassword(Uri uri,boolean export){
+        if(backupBusy)return;
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(18),dp(8),dp(18),dp(8));
+        TextView warning=text(export?"Choose a strong passphrase (12–128 characters). Confirm it; the file cannot be recovered without it.":"Enter the passphrase used to encrypt this file. You'll preview the notes and confirm before merging.",14,INK);
+        form.addView(warning);EditText password=new EditText(this);password.setHint("Passphrase");
+        password.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);form.addView(password);
+        EditText confirm=new EditText(this);confirm.setHint("Confirm passphrase");
+        confirm.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        if(export)form.addView(confirm);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(export?"Protect exported memory":"Unlock imported memory").setView(form)
+            .setPositiveButton(export?"Encrypt and save":"Decrypt",null).setNegativeButton("Cancel",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(backupBusy)return;
+            int n=password.length();
+            if(n<12||n>128){warning.setText("Use a passphrase of 12–128 characters.");return;}
+            char[] secret=new char[n];password.getText().getChars(0,n,secret,0);
+            if(export){
+                int length=confirm.length();char[] repeated=new char[length];confirm.getText().getChars(0,length,repeated,0);
+                boolean equal=java.util.Arrays.equals(secret,repeated);java.util.Arrays.fill(repeated,'\0');
+                if(!equal){java.util.Arrays.fill(secret,'\0');warning.setText("Passphrases must match.");return;}
+            }
+            password.setText("");confirm.setText("");dialog.dismiss();backupBusy=true;
+            backupWorker.submit(()->{
+                try{
+                    if(export){
+                        byte[] data=org.saha.ai.core.MemoryBackup.seal(new LocalStore(this).snapshot(),secret);
+                        try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                            if(out==null)throw new java.io.IOException("File unavailable");
+                            out.write(data);
+                        }
+                        runOnUiThread(()->finishBackup("Encrypted memory file saved."));
+                    }else{
+                        byte[] data;
+                        try(InputStream in=getContentResolver().openInputStream(uri);java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+                            if(in==null)throw new java.io.IOException("File unavailable");
+                            byte[] chunk=new byte[4096];int read;
+                            while((read=in.read(chunk))!=-1){
+                                if(out.size()+read>org.saha.ai.core.MemoryBackup.MAX_FILE_BYTES)throw new java.io.IOException("File too large");
+                                out.write(chunk,0,read);
+                            }
+                            data=out.toByteArray();
+                        }
+                        var snapshot=org.saha.ai.core.MemoryBackup.open(data,secret);
+                        runOnUiThread(()->{backupBusy=false;if(!isDestroyed()&&!isFinishing())previewBackup(snapshot);});
+                    }
+                }catch(Exception e){runOnUiThread(()->finishBackup(export?"Export failed. Check the file location and memory size.":"Import failed. Wrong passphrase or invalid backup. No memory changed."));}
+                finally{java.util.Arrays.fill(secret,'\0');}
+            });
+        }));
+        dialog.setOnDismissListener(d->{password.setText("");confirm.setText("");});
+        dialog.show();
+    }
+    private void finishBackup(String message){backupBusy=false;if(!isDestroyed()&&!isFinishing())Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+    private void previewBackup(org.saha.ai.core.MemoryTransfer.Snapshot snapshot){
+        String summary="Notes ("+snapshot.notes().size()+")\n"+String.join("\n",snapshot.notes())+
+            "\n\nShopping ("+snapshot.shopping().size()+")\n"+String.join("\n",snapshot.shopping());
+        TextView details=text(summary,14,INK);ScrollView scroll=new ScrollView(this);scroll.addView(details);
+        new AlertDialog.Builder(this).setTitle("Review memory before merging").setView(scroll)
+            .setPositiveButton("Merge without overwriting",(d,w)->{
+                backupBusy=true;
+                backupWorker.submit(()->{
+                    boolean ok=new LocalStore(this).merge(snapshot);
+                    runOnUiThread(()->finishBackup(ok?"Memory merged. Existing notes and lists kept; reminders unchanged.":"Could not merge. Existing memory unchanged."));
+                });
+            }).setNegativeButton("Cancel",null).show();
     }
     private String localModelStatus(boolean liteRt){
         return !trialAvailable(liteRt)?"Runtime not available":importedModel(liteRt).isFile()?"Runtime present; model imported (quality not verified)":"Runtime present; choose a model file";
@@ -263,7 +389,7 @@ public class MainActivity extends Activity {
         String detail="HTTPS AI • "+(c.isEnabled()?c.model()+" • "+c.status():"Disconnected")+
             "\n\nLocal model candidate • "+prefs.selected().displayLabel()+
             "\nllama.cpp: "+localModelStatus(false)+"\nLiteRT-LM: "+localModelStatus(true)+"\nMLC LLM: evaluation only (not connected)"+
-            "\n\nDevice pairing • Not connected\nMemory is local unless explicitly shared in a future supported pairing.";
+            "\n\nDevice pairing • Not connected\nEncrypted transfer is available in Memories. Live account sync is not connected.";
         TextView content=text(detail,15,INK);ScrollView scroll=new ScrollView(this);scroll.addView(content);
         new AlertDialog.Builder(this).setTitle("Connections").setView(scroll)
             .setPositiveButton("Configure HTTPS AI",(d,w)->connectionDialog()).setNeutralButton("Local engine",(d,w)->localEngineDialog()).setNegativeButton("Close",null).show();
@@ -330,6 +456,10 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==EXPORT_MEMORY||requestCode==IMPORT_MEMORY){
+            if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)backupPassword(data.getData(),requestCode==EXPORT_MEMORY);
+            return;
+        }
         boolean liteRt=requestCode==PICK_LITERT;
         if((requestCode!=PICK_GGUF&&!liteRt)||resultCode!=RESULT_OK||data==null||data.getData()==null||!trialAvailable(liteRt))return;
         if(localTask!=null&&!localTask.isDone()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
@@ -434,7 +564,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){Toast.makeText(this,"Use a valid HTTPS endpoint, model and required token.",Toast.LENGTH_LONG).show();}
         }));dialog.show();
     }
-    @Override public void onDestroy(){if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();LlamaTrialNative.cancel();LiteRtTrialRuntime.cancel();localTrialWorker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();LlamaTrialNative.cancel();LiteRtTrialRuntime.cancel();localTrialWorker.shutdownNow();backupWorker.shutdown();super.onDestroy();}
     @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this);refreshConnectionStatus(); }
     private void button(LinearLayout root,String label,Runnable action){
         Button b=new Button(this); b.setText(label); b.setAllCaps(false);

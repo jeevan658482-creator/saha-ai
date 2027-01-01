@@ -9,8 +9,8 @@ android {
         applicationId 'org.saha.ai'
         minSdk 26
         targetSdk 35
-        versionCode providers.gradleProperty('sahaVersionCode').orElse('12').get().toInteger()
-        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.1').get()
+        versionCode providers.gradleProperty('sahaVersionCode').orElse('13').get().toInteger()
+        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.2').get()
         testInstrumentationRunner 'org.saha.ai.SahaSmokeRunner'
     }
     if (trialDir != null) {
@@ -25,6 +25,9 @@ android {
     if (standardNativeDir != null) {
         sourceSets.main.jniLibs.srcDir(standardNativeDir)
         sourceSets.main.assets.srcDir(file(standardNativeDir).parentFile.toPath().resolve('licenses').toFile())
+    }
+    if (trialDir != null || standardNativeDir != null) {
+        packaging { jniLibs { useLegacyPackaging = true } }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

@@ -30,6 +30,7 @@ public final class CommandEngine {
         default boolean showAlarms(){return false;}
         default boolean openZoom(){return false;}
         default String openApp(String label){return "App opening is not available.";}
+        default boolean nativeHandoff(NativeActionRequest request){return false;}
     }
     private static final Pattern ALARM = Pattern.compile(
         "^(?:set )?alarm(?: at)? ("+TIME+")(?:\\s+(.+))?$",Pattern.CASE_INSENSITIVE);
@@ -72,7 +73,7 @@ public final class CommandEngine {
         }
         String lower = text.toLowerCase(Locale.ROOT);
         if(lower.equals("help")||lower.equals("commands")||lower.equals("ಸಹಾಯ"))
-            return "Try: note buy milk; shopping list; read notes; remind me tomorrow at 16:20 to meeting; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; ask AI a question (only when connected).";
+            return "Try: note buy milk; shopping list; read notes; remind me tomorrow at 16:20 to meeting; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; search web <query>; search maps <place>; dial <number>; draft email subject | message; draft SMS <message>; ask AI a question (only when connected).";
         if (lower.equals("read notes") || lower.equals("what did i note") ||
                 lower.equals("ನೋಟ್ ಓದು") || lower.equals("ನಾನು ಏನು ಹೇಳಿದ್ದೆ") || lower.equals("ನೋಟ್ ಹೇಳು")) return read("notes");
         if (lower.equals("shopping list") || lower.equals("read shopping list") ||
@@ -97,6 +98,10 @@ public final class CommandEngine {
                 ? "WhatsApp draft opened. Choose the recipient and tap Send yourself."
                 : "I could not open WhatsApp. No message was sent.";
         }
+        try{
+            NativeActionRequest request=NativeActionRequest.parse(text);
+            if(request!=null)return drafts!=null&&drafts.nativeHandoff(request)?request.successMessage():"No compatible app opened. No message or call was sent.";
+        }catch(IllegalArgumentException invalid){return invalid.getMessage();}
         if(lower.equals("open zoom")||lower.equals("create zoom meeting")){
             return drafts!=null&&drafts.openZoom()
                 ?"Zoom opened. Create or schedule your meeting there; no meeting has been created by Saha."

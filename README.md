@@ -2,7 +2,7 @@
 
 A personal assistant that lives in a tiny floating button. Android first; tablet and desktop later.
 
-**Development foundation, not a completed release.** Tap-to-talk, local notes and shopping lists, read-back and exact-time reminder code are wired. The workspace offers an in-app text composer, explicit Ask AI, local recent chat history, memories, integration status and connection settings. AI responses require a configured HTTPS provider; the standard APK can include the llama.cpp runtime on 64-bit Android, but never bundles trained model weights. The Ask local action requires a compatible GGUF that you explicitly import and never contacts a remote provider. LiteRT-LM and MLC LLM remain evaluation options; runtime availability is shown honestly. Recent AI conversations are stored privately on the device and can be cleared; only the submitted question is sent by default. A per-request checkbox may include up to four recent AI turns; notes and device actions are never attached. Connection status reflects the last actual request, not simply saved settings. Voice input requests Android on-device recognition only (Android 12+, where supported). If unavailable, the typed command screen remains usable. Kannada and English voice support need device validation.
+**Development foundation, not a completed release.** Tap-to-talk, local notes and shopping lists, read-back and exact-time reminder code are wired. The workspace offers an in-app text composer, explicit Ask AI, local recent chat history, memories, integration status and connection settings. AI responses require a configured HTTPS provider; the standard APK can include the llama.cpp runtime on 64-bit Android, but never bundles trained model weights. The Ask local action requires a compatible GGUF that you explicitly import and never contacts a remote provider. Native binaries in release builds are stripped of debug symbols and compressed in the APK; runtime remains the same pinned source. LiteRT-LM and MLC LLM remain evaluation options; runtime availability is shown honestly. Recent AI conversations are stored privately on the device and can be cleared; only the submitted question is sent by default. A per-request checkbox may include up to four recent AI turns; notes and device actions are never attached. Connection status reflects the last actual request, not simply saved settings. Voice input requests Android on-device recognition only (Android 12+, where supported). If unavailable, the typed command screen remains usable. Kannada and English voice support need device validation.
 
 ## Build
 Use Android Studio or JDK 17, Gradle 8.10.2, Android SDK 35 and SDK build tools.
@@ -14,6 +14,12 @@ node --test server/test/*.test.mjs
 Install the debug APK on an Android test phone after it builds. Grant overlay and microphone only if wanted, notification permission for reminders, and exact-alarm permission. Start from setup; tap the S bubble to listen; tap again to cancel or long-press to stop. Stop is also accessible in the foreground notification.
 
 Example commands (initial deterministic grammar):
+- search web Android tutorials (opens device search app)
+- search maps Bengaluru (opens maps)
+- dial +91 99999 00000 (opens dialer, never places a call)
+- draft email Subject | Message (you choose recipient and send)
+- draft SMS Message (you choose recipient and send)
+- Installed apps and Device actions in dashboard allow user-selected native launches without unrestricted accessibility control.
 - note Buy carrots 1 kg
 - shopping Potato 1 kg
 - add to shopping list milk
@@ -39,6 +45,9 @@ Example commands (initial deterministic grammar):
 - ನೋಟ್ ಓದು
 
 Reminder times must be in the future. If no date is provided, today is assumed; use today, tomorrow, or an explicit YYYY-MM-DD date before the times. Multiple explicit times can be combined with “and”. Records are persisted locally and rearmed on boot, app update and permission restoration; overdue reminders are marked missed. Android Doze and manufacturer battery policies may delay delivery even when an exact-alarm permission is granted (especially alerts five minutes apart); timestamps are scheduling targets, not guaranteed delivery times. Actual device delivery, reboot behavior and speech still need a physical-device test. Optional HTTPS AI connection settings and `ask AI ...` now exist. Local engine trial settings list llama.cpp (recommended), Google LiteRT-LM and MLC LLM; selection saves a preference only; Ask local runs an explicitly imported model only when its runtime is present. No model download occurs automatically. No live credentials/model/deployment included; unknown commands never silently route to a provider. Calendar and WhatsApp commands only open drafts, with the user personally saving or sending. Explicit alarm commands hand off to the installed Clock app without skipping its UI; Saha cannot verify that the Clock saved the alarm or which date it chose. Optional WhatsApp notification access is read-only on explicit request, limited to current message notifications, not chat history. No Zoom API integration yet. Voice language can be selected; local speech and offline TTS availability vary by device. See [roadmap](docs/ROADMAP.md).
+
+## Offline memory transfer
+Use Memories → Transfer / backup to export an encrypted .sahabackup or preview and merge an imported file. Notes and shopping lists only, with a 12–128-character passphrase; no credentials, chats, reminders or notifications. Saha uses random salt, PBKDF2-HMAC-SHA256 (600,000 iterations), AES-256-GCM and explicit file-picker consent. Repeated imports merge exact entries without overwriting existing memory. This is manual file transfer, not continuous account sync. Keep the passphrase safe.
 
 ## License
 MIT for the code in this repository. Third-party AI models and service terms are separate.

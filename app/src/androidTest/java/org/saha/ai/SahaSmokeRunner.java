@@ -147,11 +147,11 @@ public class SahaSmokeRunner extends Instrumentation {
                     check(local.save("shopping","saha-upgrade-shopping"),"synthetic shopping seeded");
                     check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),"synthetic reminder seeded");
                     java.io.File candidate=new java.io.File(target.getCacheDir(),"saha-test-candidate.apk");
-                    check(AppUpdater.verifyPackage(target,candidate,12),"same signer and higher version accepted");
-                    check(!AppUpdater.verifyPackage(target,candidate,13),"wrong expected version rejected");
+                    check(AppUpdater.verifyPackage(target,candidate,13),"same signer and higher version accepted");
+                    check(!AppUpdater.verifyPackage(target,candidate,14),"wrong expected version rejected");
                     java.io.File bad=new java.io.File(target.getCacheDir(),"saha-test-bad.apk");
                     try(java.io.FileOutputStream out=new java.io.FileOutputStream(bad)){out.write(new byte[]{1,2,3});}
-                    check(!AppUpdater.verifyPackage(target,bad,12),"invalid APK rejected");
+                    check(!AppUpdater.verifyPackage(target,bad,13),"invalid APK rejected");
                 }else{
                     ChatArchive chat=new ChatArchive(target);
                     check(chat.session(chat.current()).turns().stream().anyMatch(t->t.answer().equals("Synthetic upgrade answer")),"chat retained across APK upgrade");
@@ -219,6 +219,8 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"Recent chats"),"recent chats entry exists");
                 check(hasText(a,"Memories"),"memories entry exists");
                 check(hasText(a,"Plugins"),"plugins entry exists");
+                check(hasText(a,"Installed apps"),"general installed apps entry exists");
+                check(hasText(a,"Device actions"),"native action catalog exists");
                 check(hasText(a,"Connections"),"connections entry exists");
                 check(hasText(a,"Ask AI"),"in-app text AI entry exists");
                 check(hasText(a,"Ask local"),"local chat entry exists");
@@ -277,6 +279,20 @@ public class SahaSmokeRunner extends Instrumentation {
             var syntheticKey=new javax.crypto.spec.SecretKeySpec(new byte[32],"AES");
             byte[] memoryEnvelope=org.saha.ai.core.MemoryTransfer.seal(syntheticMemory,syntheticKey,"emulator-phone","emulator-peer",1);
             check(org.saha.ai.core.MemoryTransfer.open(memoryEnvelope,syntheticKey,"emulator-phone","emulator-peer",0).snapshot().equals(syntheticMemory),"Android AES-GCM synthetic memory round-trip");
+            var appCatalog=new AndroidActions(target).launchableApps();
+            check(!appCatalog.isEmpty(),"device app catalog populated");
+            check(appCatalog.stream().noneMatch(entry->entry.packageName().equals(target.getPackageName())),"catalog excludes Saha itself");
+            LocalStore memory=new LocalStore(target);
+            var before=memory.snapshot();
+            var backup=new org.saha.ai.core.MemoryTransfer.Snapshot(java.util.List.of(note,"synthetic-merge-note"),java.util.List.of("synthetic-merge-shopping"));
+            char[] key="synthetic emulator passphrase".toCharArray();
+            var unlocked=org.saha.ai.core.MemoryBackup.open(org.saha.ai.core.MemoryBackup.seal(backup,key),key);
+            java.util.Arrays.fill(key,'\0');
+            check(memory.merge(unlocked),"encrypted imported snapshot merged");
+            check(memory.read("notes").containsAll(before.notes())&&memory.read("notes").contains("synthetic-merge-note"),"merge preserves existing notes");
+            check(memory.read("shopping").contains("synthetic-merge-shopping"),"shopping merged");
+            check(memory.merge(unlocked),"repeat import safe");
+            check(java.util.Collections.frequency(memory.read("notes"),"synthetic-merge-note")==1,"repeated import does not duplicate");
             verifyAwakeReminder(target);
             verifyOverlay(target,b);
             runOnMainSync(()->{command(b,"Hi Saha, open app no-such-synthetic-app");check(hasText(b,"No installed launchable app"),"missing app reports failure");});
