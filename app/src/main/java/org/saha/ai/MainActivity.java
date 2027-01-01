@@ -21,6 +21,7 @@ import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
     private CommandEngine engine;
+    private AppUpdater updater;
     private AssistantDispatcher dispatcher;
     private final ExecutorService localTrialWorker=Executors.newSingleThreadExecutor();
     private Future<?> localTask;
@@ -103,7 +104,10 @@ public class MainActivity extends Activity {
         button(root,"LiteRT-LM model trial",()->localTrialDialog(true));
         button(root,"Compare local engine quality",this::benchmarkChoice);
         button(root,"AI connection settings (HTTPS)",this::connectionDialog);
+        updater=new AppUpdater(this);
+        if(updater.available())button(root,"Check for updates",()->updater.check(true));
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
+        updater.check(false);
     }
     private void voiceDialog(){
         VoiceSettings prefs=new VoiceSettings(this);
@@ -271,7 +275,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){Toast.makeText(this,"Use a valid HTTPS endpoint, model and required token.",Toast.LENGTH_LONG).show();}
         }));dialog.show();
     }
-    @Override public void onDestroy(){if(dispatcher!=null)dispatcher.close();LlamaTrialNative.cancel();LiteRtTrialRuntime.cancel();localTrialWorker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();LlamaTrialNative.cancel();LiteRtTrialRuntime.cancel();localTrialWorker.shutdownNow();super.onDestroy();}
     @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this); }
     private void button(LinearLayout root,String label,Runnable action){
         Button b=new Button(this); b.setText(label); b.setAllCaps(false);

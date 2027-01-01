@@ -10,6 +10,18 @@ class CoreTest {
     }
     static String throwBench() throws Exception {throw new Exception("synthetic failure");}
     public static void main(String[] args) {
+        var release=new org.saha.ai.core.UpdatePolicy.Release(10,"0.8.0","v0.8.0","a".repeat(64),1000);
+        check(release.newer(9)&&!release.newer(10)&&!release.newer(11),"only newer version");
+        check(org.saha.ai.core.UpdatePolicy.allowed(java.net.URI.create(release.apkUrl())),"official asset");
+        check(org.saha.ai.core.UpdatePolicy.allowed(java.net.URI.create(org.saha.ai.core.UpdatePolicy.MANIFEST)),"official manifest");
+        check(!org.saha.ai.core.UpdatePolicy.allowed(java.net.URI.create("https://github.com/other/project/releases/download/v0.8.0/Saha-AI.apk")),"wrong repo");
+        check(!org.saha.ai.core.UpdatePolicy.allowed(java.net.URI.create("http://github.com/jeevan658482-creator/saha-ai/releases/latest/download/saha-update.json")),"https required");
+        check(org.saha.ai.core.UpdatePolicy.allowed(java.net.URI.create("https://release-assets.githubusercontent.com/file?sig=example")),"official redirect");
+        check(!org.saha.ai.core.UpdatePolicy.allowed(java.net.URI.create("https://github.com.evil.test/file")),"deceptive host");
+        check(org.saha.ai.core.UpdatePolicy.accepts("org.saha.ai","org.saha.ai",9,10,10,"a".repeat(64),"a".repeat(64)),"trusted signer");
+        check(!org.saha.ai.core.UpdatePolicy.accepts("org.saha.ai","org.saha.ai",9,10,10,"a".repeat(64),"b".repeat(64)),"wrong signer");
+        check(!org.saha.ai.core.UpdatePolicy.accepts("org.saha.ai","org.saha.ai.trial",9,10,10,"a".repeat(64),"a".repeat(64)),"wrong package");
+        check(!org.saha.ai.core.UpdatePolicy.accepts("org.saha.ai","org.saha.ai",10,9,9,"a".repeat(64),"a".repeat(64)),"no downgrade");
         Map<String,List<String>> items=new HashMap<>();
         List<Instant> times=new ArrayList<>();
         CommandEngine.Store store=new CommandEngine.Store(){
