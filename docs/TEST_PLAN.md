@@ -30,3 +30,6 @@ Use a clean test profile with no private messages. Install the same-signer dev A
 - Kannada recognition and offline speech availability on target device.
 - Confirm model/engine choice and hosted identity/consent design; no deployments or purchases until approved.
 - Decide authenticated pairing and sync, Zoom OAuth setup, website telemetry, distribution and public release separately.
+
+## Automated emulator smoke (GitHub Actions)
+The separate Android emulator smoke workflow builds both application and platform instrumentation APKs, boots a fresh API 35 Google APIs emulator on a standard public-repository runner, and exercises app startup, note saving/readback, disabled AI/WhatsApp states, invalid reminder rejection and note persistence across activity restart. No real user account, app data, cloud AI, microphone recording or external communication is involved. This is a bounded 15-minute CI job; if emulator infrastructure cannot run, report that as a limitation rather than a passed test.

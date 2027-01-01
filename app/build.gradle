@@ -8,6 +8,7 @@ android {
         targetSdk 35
         versionCode 4
         versionName '0.4.0-dev'
+        testInstrumentationRunner 'org.saha.ai.SahaSmokeRunner'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
