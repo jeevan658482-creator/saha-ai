@@ -147,11 +147,11 @@ public class SahaSmokeRunner extends Instrumentation {
                     check(local.save("shopping","saha-upgrade-shopping"),"synthetic shopping seeded");
                     check(ReminderReceiver.schedule(target,"saha-upgrade-reminder",Instant.now().plusSeconds(3600)),"synthetic reminder seeded");
                     java.io.File candidate=new java.io.File(target.getCacheDir(),"saha-test-candidate.apk");
-                    check(AppUpdater.verifyPackage(target,candidate,13),"same signer and higher version accepted");
-                    check(!AppUpdater.verifyPackage(target,candidate,14),"wrong expected version rejected");
+                    check(AppUpdater.verifyPackage(target,candidate,14),"same signer and higher version accepted");
+                    check(!AppUpdater.verifyPackage(target,candidate,15),"wrong expected version rejected");
                     java.io.File bad=new java.io.File(target.getCacheDir(),"saha-test-bad.apk");
                     try(java.io.FileOutputStream out=new java.io.FileOutputStream(bad)){out.write(new byte[]{1,2,3});}
-                    check(!AppUpdater.verifyPackage(target,bad,13),"invalid APK rejected");
+                    check(!AppUpdater.verifyPackage(target,bad,14),"invalid APK rejected");
                 }else{
                     ChatArchive chat=new ChatArchive(target);
                     check(chat.session(chat.current()).turns().stream().anyMatch(t->t.answer().equals("Synthetic upgrade answer")),"chat retained across APK upgrade");
@@ -228,6 +228,14 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(consent!=null&&!consent.isChecked(),"history consent unchecked by default");
                 check(hasText(a,"AI provider not connected"),"connection status is honest by default");
                 check(hasText(a,"Start floating assistant"),"overlay start present");
+                check(hasText(a,"Workspace"),"workspace overview present");
+                View settingsOption=find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().contains("Local AI engine options"));
+                Button settingsToggle=(Button)find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().equals("Settings & permissions"));
+                check(settingsOption!=null&&!settingsOption.isShown()&&settingsToggle!=null,"advanced settings collapsed");
+                settingsToggle.performClick();
+                check(settingsOption.isShown(),"settings expands on user action");
+                settingsToggle.performClick();
+                check(!settingsOption.isShown(),"settings collapses again");
                 check(hasText(a,"Local AI engine options"),"local engine trial entry point");
                 check(hasText(a,"llama.cpp model trial"),"local model trial screen entry point");
                 check(hasText(a,"LiteRT-LM model trial"),"LiteRT trial screen entry point");
@@ -247,10 +255,11 @@ public class SahaSmokeRunner extends Instrumentation {
             check(archive.clear(),"clear synthetic chat archive");
             String chat=archive.newChat();
             check(!chat.isBlank(),"create new chat");
-            check(archive.append(chat,"Synthetic AI prompt","Synthetic answer"),"save synthetic AI turn");
+            check(archive.append(chat,"Synthetic AI prompt","Synthetic answer","Local"),"save synthetic AI turn");
             ChatArchive reopened=new ChatArchive(target);
             check(reopened.session(chat).turns().size()==1,"chat persists across new archive");
             check(reopened.session(chat).turns().get(0).answer().equals("Synthetic answer"),"persisted answer exact");
+            check(reopened.session(chat).turns().get(0).source().equals("Local"),"local source label persisted");
             String next=reopened.newChat();
             check(!next.equals(chat)&&reopened.session(next).turns().isEmpty(),"new conversation independent");
             check(reopened.select(chat)&&reopened.current().equals(chat),"select recent conversation");

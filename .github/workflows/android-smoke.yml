@@ -65,6 +65,12 @@ jobs:
           adb shell am instrument -w -r org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/saha-smoke.txt"
           grep -q 'SAHA_SMOKE_PASS' "$RUNNER_TEMP/saha-smoke.txt"
           grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/saha-smoke.txt"
+      - name: Capture synthetic workspace view
+        run: |
+          set -euo pipefail
+          adb shell am start -W -n org.saha.ai/.MainActivity
+          adb exec-out screencap -p > "$RUNNER_TEMP/saha-dashboard.png"
+          test -s "$RUNNER_TEMP/saha-dashboard.png"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -72,5 +78,6 @@ jobs:
           path: |
             ${{ runner.temp }}/saha-smoke.txt
             ${{ runner.temp }}/saha-emulator.log
+            ${{ runner.temp }}/saha-dashboard.png
           if-no-files-found: ignore
           retention-days: 7
