@@ -13,6 +13,8 @@ import java.time.Clock;
 import org.saha.ai.core.CommandEngine;
 import org.saha.ai.core.LocalEngineCandidate;
 import org.saha.ai.core.LocalModelImport;
+import org.saha.ai.core.EngineBenchmark;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.io.File;
 import java.io.InputStream;
 import java.util.concurrent.*;
@@ -99,6 +101,7 @@ public class MainActivity extends Activity {
         button(root,"Local AI engine options (evaluation)",this::localEngineDialog);
         button(root,"llama.cpp model trial",()->localTrialDialog(false));
         button(root,"LiteRT-LM model trial",()->localTrialDialog(true));
+        button(root,"Compare local engine quality",this::benchmarkChoice);
         button(root,"AI connection settings (HTTPS)",this::connectionDialog);
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
     }
@@ -205,6 +208,46 @@ public class MainActivity extends Activity {
             });
         }));
         dialog.setOnDismissListener(d->{cancelTrial(liteRt);});
+        dialog.show();
+    }
+    private void benchmarkChoice(){
+        String[] labels={"llama.cpp","LiteRT-LM","MLC LLM (compatible package required)"};
+        new AlertDialog.Builder(this).setTitle("Synthetic local quality benchmark")
+            .setItems(labels,(d,w)->{
+                if(w==2){Toast.makeText(this,"MLC package not connected. No results yet.",Toast.LENGTH_LONG).show();return;}
+                boolean liteRt=w==1;
+                if(!trialAvailable(liteRt)||!importedModel(liteRt).isFile()){
+                    Toast.makeText(this,"A local trial APK and explicitly imported compatible model are required.",Toast.LENGTH_LONG).show();return;
+                }
+                benchmarkDialog(liteRt);
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void benchmarkDialog(boolean liteRt){
+        TextView output=new TextView(this);
+        output.setText("Runs 10 synthetic questions only, in separate cold sessions. No personal data, no network, no actions. May take several minutes and use battery. English quality comes first; timing is end-to-end, not tokens per second.");
+        output.setPadding(24,12,24,12);
+        ScrollView scroll=new ScrollView(this);scroll.addView(output);
+        AtomicBoolean stop=new AtomicBoolean(false);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Quality benchmark: "+(liteRt?"LiteRT-LM":"llama.cpp"))
+            .setView(scroll).setPositiveButton("Run",null)
+            .setNeutralButton("Stop",null).setNegativeButton("Close",null).create();
+        dialog.setOnShowListener(d->{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                if(localTask!=null&&!localTask.isDone()){output.setText("Another local task is running.");return;}
+                stop.set(false);
+                output.setText("Running synthetic questions locally. Stop at any time.");
+                localTask=localTrialWorker.submit(()->{
+                    var results=EngineBenchmark.run(q->liteRt
+                        ?LiteRtTrialRuntime.infer(modelDirectory(true),importedModel(true),getCacheDir(),q)
+                        :LlamaTrialNative.infer(modelDirectory(false),importedModel(false),q),
+                        SystemClock::elapsedRealtime,stop::get);
+                    String result="Device: "+Build.MANUFACTURER+" "+Build.MODEL+"; Android "+Build.VERSION.RELEASE+"; model file: "+importedModel(liteRt).length()+" bytes.\n"+EngineBenchmark.report(results);
+                    runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(result);});
+                });
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{stop.set(true);cancelTrial(liteRt);output.setText("Stop requested; waiting for the current inference to exit.");});
+        });
+        dialog.setOnDismissListener(d->{stop.set(true);cancelTrial(liteRt);});
         dialog.show();
     }
     private void connectionDialog(){

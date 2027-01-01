@@ -152,6 +152,7 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"Local AI engine options"),"local engine trial entry point");
                 check(hasText(a,"llama.cpp model trial"),"local model trial screen entry point");
                 check(hasText(a,"LiteRT-LM model trial"),"LiteRT trial screen entry point");
+                check(hasText(a,"Compare local engine quality"),"benchmark entry point");
                 command(a,"note "+note);check(hasText(a,"I noted: "+note),"note saved and confirmed");
                 command(a,"read notes");check(hasText(a,note),"note recalled");
                 command(a,"ask ai synthetic question");check(hasText(a,"AI is not connected"),"AI disabled by default");

@@ -8,6 +8,7 @@ class CoreTest {
         if(!condition)throw new AssertionError(message);
         testCount++;
     }
+    static String throwBench() throws Exception {throw new Exception("synthetic failure");}
     public static void main(String[] args) {
         Map<String,List<String>> items=new HashMap<>();
         List<Instant> times=new ArrayList<>();
@@ -157,6 +158,19 @@ class CoreTest {
             check(Arrays.equals(java.nio.file.Files.readAllBytes(litert.toPath()),lite),"bad format retains LiteRT model");
             java.nio.file.Files.delete(litert.toPath());java.nio.file.Files.delete(saved.toPath());java.nio.file.Files.delete(dir.toPath());
         }catch(java.io.IOException ex){throw new AssertionError(ex);}
+        var prompts=org.saha.ai.core.EngineBenchmark.prompts();
+        check(prompts.size()==10,"fixed comparison questions");
+        check(prompts.stream().filter(p->p.language().equals("Kannada")).count()==2,"Kannada secondary");
+        check(prompts.get(0).language().equals("English"),"English first");
+        var tick=new java.util.concurrent.atomic.AtomicLong();
+        var bench=org.saha.ai.core.EngineBenchmark.run(q->q.equals(prompts.get(0).question())?"43":q.equals(prompts.get(1).question())?"wrong":throwBench(),()->tick.getAndAdd(10),()->false);
+        check(bench.size()==10,"all comparison results preserved");
+        check(bench.get(0).status().equals("exact match")&&bench.get(0).elapsedMillis()==10,"exact result and time");
+        check(bench.get(1).status().equals("human review / not exact"),"wrong answer not marked correct");
+        check(bench.get(2).status().equals("failed"),"failure explicit");
+        check(org.saha.ai.core.EngineBenchmark.report(bench).contains("Exact matches: 1/6"),"report separates exact and human review");
+        var stopped=org.saha.ai.core.EngineBenchmark.run(q->"43",()->0L,()->true);
+        check(stopped.isEmpty(),"cancelled comparison does not run");
         System.out.println(testCount+" core checks passed.");
     }
 }
