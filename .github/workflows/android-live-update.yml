@@ -1,6 +1,11 @@
 name: Live in-app update test
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/test_live_update.py'
+      - '.github/workflows/android-live-update.yml'
 permissions:
   contents: read
 jobs:
