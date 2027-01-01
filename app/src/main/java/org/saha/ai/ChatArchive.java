@@ -65,6 +65,29 @@ final class ChatArchive {
             return write(sessions);
         }catch(Exception e){return false;}
     }
+    synchronized List<Session> search(String query){
+        if(!org.saha.ai.core.ChatSearch.validQuery(query))return List.of();
+        List<Session> found=new ArrayList<>();
+        for(Session session:sessions()){
+            List<String> fields=new ArrayList<>();fields.add(session.title());
+            for(Turn turn:session.turns()){fields.add(turn.question());fields.add(turn.answer());}
+            if(org.saha.ai.core.ChatSearch.matches(query,fields))found.add(session);
+        }
+        return List.copyOf(found);
+    }
+    synchronized boolean rename(String id,String title){
+        final String clean;
+        try{clean=org.saha.ai.core.ChatSearch.validateTitle(title);}catch(IllegalArgumentException e){return false;}
+        List<Session> rows=new ArrayList<>(sessions());
+        for(int i=0;i<rows.size();i++){
+            Session old=rows.get(i);
+            if(old.id().equals(id)){
+                rows.set(i,new Session(old.id(),clean,old.updated(),old.turns()));
+                return write(rows);
+            }
+        }
+        return false;
+    }
     synchronized boolean delete(String id){
         List<Session> sessions=new ArrayList<>(sessions());
         sessions.removeIf(s->s.id().equals(id));

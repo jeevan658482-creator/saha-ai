@@ -291,6 +291,13 @@ public class SahaSmokeRunner extends Instrumentation {
             check(reopened.session(chat).turns().size()==1,"chat persists across new archive");
             check(reopened.session(chat).turns().get(0).answer().equals("Synthetic answer"),"persisted answer exact");
             check(reopened.session(chat).turns().get(0).source().equals("Local"),"local source label persisted");
+            check(reopened.search("SYNTHETIC answer").size()==1,"local search finds saved reply");
+            check(reopened.search("not-in-archive").isEmpty(),"local search misses unavailable entry");
+            check(reopened.rename(chat,"College research"),"saved chat renamed");
+            check(new ChatArchive(target).session(chat).title().equals("College research"),"renamed title persisted");
+            check(reopened.search("college research").size()==1,"title searchable");
+            check(reopened.session(chat).turns().get(0).answer().equals("Synthetic answer"),"rename preserves content");
+            check(!reopened.rename("unknown","unused")&&!reopened.rename(chat,""),"invalid or missing title rejected");
             String next=reopened.newChat();
             check(!next.equals(chat)&&reopened.session(next).turns().isEmpty(),"new conversation independent");
             check(reopened.select(chat)&&reopened.current().equals(chat),"select recent conversation");
