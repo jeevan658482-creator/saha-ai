@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     private LinearLayout chatMessages;
     private ScrollView historyScroll;
     private EditText composerInput;
-    private CheckBox historyConsent;
+    private CheckBox historyConsent,localHistoryConsent,localMemoryConsent;
     private boolean chatBusy;
     private volatile boolean localChatCancelled;
     private Boolean localChatLiteRt;
@@ -99,15 +99,18 @@ public class MainActivity extends Activity {
         TextView result=text("",15,INK);composerResult=result;result.setTextIsSelectable(true);result.setBackground(shape(0xfff0f5f2,0xffe0e9e3,10));
         CheckBox shareHistory=new CheckBox(this);historyConsent=shareHistory;shareHistory.setText("Include recent AI turns in this request");shareHistory.setChecked(false);
         conversation.addView(shareHistory);
+        CheckBox localHistory=new CheckBox(this);localHistoryConsent=localHistory;localHistory.setText("Include recent local AI turns (local only)");localHistory.setChecked(false);conversation.addView(localHistory);
+        CheckBox localMemory=new CheckBox(this);localMemoryConsent=localMemory;localMemory.setText("Include recent notes and shopping (local only)");localMemory.setChecked(false);conversation.addView(localMemory);
         LinearLayout composer=new LinearLayout(this);composer.setOrientation(LinearLayout.HORIZONTAL);
         navButton(composer,"Run typed command",()-> {
             String raw=command.getText().toString();
             String stripped=org.saha.ai.core.DirectCommand.normalize(CommandEngine.stripGreeting(raw));
             if(EndpointPolicy.requestsLocal(stripped)){
                 String question=EndpointPolicy.explicitLocalQuestion(stripped);
-                if(question==null){result.setText("Enter a question after ask local.");return;}
+                if(question==null){shareHistory.setChecked(false);clearLocalContextConsent();result.setText("Enter a question after ask local.");return;}
                 command.setText(question);askLocalQuestion(command,result,shareHistory);return;
             }
+            shareHistory.setChecked(false);clearLocalContextConsent();
             result.setText("Working…");
             dispatcher.dispatch(raw,answer->{result.setText(answer);refreshSummary();});
         });
@@ -119,7 +122,7 @@ public class MainActivity extends Activity {
             if(localChatLiteRt!=null){localChatCancelled=true;cancelTrial(localChatLiteRt);result.setText("Stopping local generation…");}
         });
         conversation.addView(localControls);conversation.addView(result);
-        conversation.addView(text("Ask AI uses your configured provider. Ask local stays on this device. Check the box only when you want to share recent AI turns; your notes and device actions stay private.",12,MUTED));
+        conversation.addView(text("Ask AI uses your configured provider; its history checkbox includes HTTPS turns only. Ask local stays on-device; the local-only boxes add a bounded set of recent local turns and saved notes/list for one question. No model output executes device actions.",12,MUTED));
         LinearLayout voiceCard=card(root);
         TextView deviceTitle=text("Floating assistant",20,INK);deviceTitle.setTypeface(null,android.graphics.Typeface.BOLD);voiceCard.addView(deviceTitle);
         voiceCard.addView(text("Tap the floating button to speak. Permissions stay under your control.",13,MUTED));
@@ -216,7 +219,9 @@ public class MainActivity extends Activity {
     private void clearComposer(){
         if(composerInput!=null)composerInput.setText("");if(composerResult!=null)composerResult.setText("");
         if(historyConsent!=null)historyConsent.setChecked(false);
+        clearLocalContextConsent();
     }
+    private void clearLocalContextConsent(){if(localHistoryConsent!=null)localHistoryConsent.setChecked(false);if(localMemoryConsent!=null)localMemoryConsent.setChecked(false);}
     private void bubble(String heading,String value,boolean fromUser){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);
         row.setBackground(shape(fromUser?0xffdceee4:0xffffffff,fromUser?0xffc5e0d0:0xffdce8df,14));
@@ -249,6 +254,7 @@ public class MainActivity extends Activity {
         String id=chats.newChat();if(!id.isEmpty()){currentChat=id;clearComposer();refreshChat();}
     }
     private void askQuestion(EditText input,TextView result,CheckBox shareHistory){
+        clearLocalContextConsent();
         if(chatBusy){result.setText("An AI question is already in progress.");return;}
         String question=input.getText().toString().trim();
         if(question.isEmpty()||question.length()>2000){result.setText("Enter a question of up to 2,000 characters.");return;}
@@ -256,7 +262,7 @@ public class MainActivity extends Activity {
         if(!c.isEnabled()){result.setText("AI is not connected. Use Connections to set a provider. Offline commands still work.");return;}
         String id=currentChat;chatBusy=true;result.setText("Waiting for AI…");
         boolean approved=shareHistory.isChecked();shareHistory.setChecked(false);
-        var past=chats.session(id).turns().stream().map(t->new org.saha.ai.core.ConversationContext.Turn(t.question(),t.answer())).collect(java.util.stream.Collectors.toList());
+        var past=org.saha.ai.core.LocalPromptContext.httpsOnly(chats.session(id).turns().stream().map(t->new org.saha.ai.core.LocalPromptContext.Turn(t.question(),t.answer(),t.source())).toList());
         dispatcher.askQuestion(question,past,approved,response->{
             chatBusy=false;result.setText(response);refreshConnectionStatus();
             if(!chats.append(id,question,response,"HTTPS"))result.append("\nChat history could not be saved.");
@@ -264,6 +270,9 @@ public class MainActivity extends Activity {
         });
     }
     private void askLocalQuestion(EditText input,TextView result,CheckBox shareHistory){
+        shareHistory.setChecked(false);
+        boolean useLocalHistory=localHistoryConsent!=null&&localHistoryConsent.isChecked(),useLocalMemory=localMemoryConsent!=null&&localMemoryConsent.isChecked();
+        clearLocalContextConsent();
         if(chatBusy||LocalJobs.busy()){result.setText("An AI or local model task is already in progress.");return;}
         LocalEngineCandidate candidate=new LocalEnginePreferences(this).selected();
         if(candidate==LocalEngineCandidate.MLC_LLM){result.setText("MLC LLM is an evaluation option; no compatible runtime is connected.");return;}
@@ -275,16 +284,19 @@ public class MainActivity extends Activity {
         }
         String question=input.getText().toString().trim();
         if(question.isEmpty()||question.length()>2000){result.setText("Enter a question of up to 2,000 characters.");return;}
-        // The local trial runtime is single-turn. Do not silently inject remote conversation context.
-        shareHistory.setChecked(false);
-        String id=currentChat;chatBusy=true;localChatCancelled=false;localChatLiteRt=liteRt;
-        result.setText("Generating on this device with "+candidate.displayLabel()+"…");
+        String id=currentChat;
+        LocalStore memory=new LocalStore(this);
+        var context=org.saha.ai.core.LocalPromptContext.build(question,useLocalHistory?chats.session(id).turns().stream().map(t->new org.saha.ai.core.LocalPromptContext.Turn(t.question(),t.answer(),t.source())).toList():java.util.List.of(),
+            useLocalMemory?memory.read("notes"):java.util.List.of(),useLocalMemory?memory.read("shopping"):java.util.List.of(),useLocalHistory,useLocalMemory);
+        String contextStatus=(useLocalHistory||useLocalMemory)?"\nLocal context: "+context.historyTurns()+" turns, "+context.notes()+" notes, "+context.shopping()+" shopping items; "+context.omitted()+" omitted by limits.":"";
+        chatBusy=true;localChatCancelled=false;localChatLiteRt=liteRt;
+        result.setText("Generating on this device with "+candidate.displayLabel()+"…"+contextStatus);
         localTask=LocalJobs.submit(localTrialWorker,this,()->{
             String output;boolean answered=false;
             try{
                 if(localChatCancelled)throw new IllegalStateException("Cancelled");
-                output=liteRt?LiteRtTrialRuntime.infer(modelDirectory(true),importedModel(true),getCacheDir(),question)
-                    :LlamaTrialNative.infer(modelDirectory(false),importedModel(false),question);
+                output=liteRt?LiteRtTrialRuntime.infer(modelDirectory(true),importedModel(true),getCacheDir(),context.prompt())
+                    :LlamaTrialNative.infer(modelDirectory(false),importedModel(false),context.prompt());
                 answered=true;
             }catch(Exception|LinkageError ex){output="Local AI failed. Check the model, available memory and runtime. No remote provider was contacted.";}
             String reply=output;boolean success=answered;
@@ -292,7 +304,7 @@ public class MainActivity extends Activity {
                 if(isDestroyed())return;
                 chatBusy=false;localChatLiteRt=null;
                 if(localChatCancelled){result.setText("Local generation stopped. No remote provider was contacted.");return;}
-                result.setText(reply);
+                result.setText(reply+contextStatus);
                 if(success){
                     if(!chats.append(id,question,reply,"Local"))result.append("\nChat history could not be saved.");
                     else if(id.equals(currentChat)){input.setText("");refreshChat();}

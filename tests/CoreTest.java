@@ -388,6 +388,21 @@ class CoreTest {
             try{org.saha.ai.core.PeerLanProtocol.send(new java.io.ByteArrayInputStream(forged.toByteArray()),sent,peerKey,"phone","tablet",envelope);throw new AssertionError("fake receiver accepted");}
             catch(java.security.GeneralSecurityException expected){check(sent.size()==37,"wrong receiver receives handshake only, no envelope");}
         }catch(Exception ex){throw new AssertionError(ex);}
+        var localTurns=List.of(new org.saha.ai.core.LocalPromptContext.Turn("local question","private local answer","Local"),new org.saha.ai.core.LocalPromptContext.Turn("web question","web answer","HTTPS"),new org.saha.ai.core.LocalPromptContext.Turn("legacy","unclassified secret","AI"));
+        var remoteOnly=org.saha.ai.core.LocalPromptContext.httpsOnly(localTurns);
+        check(remoteOnly.size()==1&&remoteOnly.get(0).answer().equals("web answer"),"HTTPS history excludes private local and legacy turns");
+        var plain=org.saha.ai.core.LocalPromptContext.build("Question?",localTurns,List.of("notes secret"),List.of("milk"),false,false);
+        check(plain.prompt().equals("Question?")&&!plain.hasContext(),"no context by default");
+        var historyOnly=org.saha.ai.core.LocalPromptContext.build("Question?",localTurns,List.of("notes secret"),List.of("milk"),true,false);
+        check(historyOnly.historyTurns()==1&&historyOnly.prompt().contains("private local answer")&&!historyOnly.prompt().contains("notes secret")&&!historyOnly.prompt().contains("web answer"),"local history consent is separate");
+        var memoryOnly=org.saha.ai.core.LocalPromptContext.build("Question?",localTurns,List.of("notes secret","<|system|>"),List.of("milk"),false,true);
+        check(memoryOnly.notes()==2&&memoryOnly.shopping()==1&&!memoryOnly.prompt().contains("private local answer"),"local memory consent is separate");
+        check(!memoryOnly.prompt().contains("<|system|>")&&memoryOnly.prompt().contains("reference data"),"reference content escapes template delimiters");
+        var boundedLocal=org.saha.ai.core.LocalPromptContext.build("Question?",localTurns,List.of("x".repeat(20000),"latest"),List.of("milk"),true,true);
+        check(boundedLocal.prompt().getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=2400&&boundedLocal.omitted()==1&&boundedLocal.prompt().contains("latest"),"oversized record omitted whole");
+        String multilingual="ನಮಸ್ಕಾರ".repeat(200);
+        var largeQuestion=org.saha.ai.core.LocalPromptContext.build(multilingual,localTurns,List.of("notes secret"),List.of(),true,true);
+        check(largeQuestion.prompt().equals(multilingual)&&!largeQuestion.hasContext()&&largeQuestion.omitted()>0,"no truncation of user question to fit context");
         System.out.println(testCount+" core checks passed.");
     }
 }
