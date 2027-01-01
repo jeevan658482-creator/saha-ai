@@ -16,6 +16,7 @@ final class LocalStore implements CommandEngine.Store {
             return prefs.edit().putString(category, arr.toString()).commit();
         } catch (Exception e) { return false; }
     }
+    synchronized boolean clearNotesAndShopping(){return prefs.edit().remove("notes").remove("shopping").commit();}
     @Override public synchronized List<String> read(String category) {
         List<String> results = new ArrayList<>();
         try {

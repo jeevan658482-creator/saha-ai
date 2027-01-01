@@ -16,6 +16,8 @@ import java.util.*;
 public class FloatingService extends Service implements RecognitionListener {
     private WindowManager wm;
     private TextView bubble;
+    private WindowManager.LayoutParams bubbleParams;
+    private int bubbleSize;
     private SpeechRecognizer recognizer;
     private TextToSpeech voice;
     private boolean listening, ttsReady;
@@ -35,7 +37,10 @@ public class FloatingService extends Service implements RecognitionListener {
         engine=new org.saha.ai.core.CommandEngine(new LocalStore(this),
             ReminderReceiver.actions(this),Clock.systemDefaultZone(),new AndroidActions(this));
         dispatcher=new AssistantDispatcher(this,engine);
-        voice=new TextToSpeech(this,status->ttsReady=status==TextToSpeech.SUCCESS);
+        voice=new TextToSpeech(this,status->new Handler(Looper.getMainLooper()).post(()->{
+            if(status==TextToSpeech.SUCCESS&&voice!=null)
+                ttsReady=VoiceSettings.selectOfflineVoice(voice,new VoiceSettings(this).locale());
+        }));
         if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
             recognizer.setRecognitionListener(this);
@@ -44,13 +49,47 @@ public class FloatingService extends Service implements RecognitionListener {
         bubble=new TextView(this); bubble.setText("S"); bubble.setContentDescription("Saha AI: tap to speak, hold to stop");
         bubble.setGravity(Gravity.CENTER); bubble.setTextSize(24); bubble.setTextColor(0xffffffff);
         paint(false);
-        int size=Math.round(56*getResources().getDisplayMetrics().density);
-        WindowManager.LayoutParams params=new WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        bubbleSize=Math.round(56*getResources().getDisplayMetrics().density);
+        bubbleParams=new WindowManager.LayoutParams(bubbleSize,bubbleSize,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
-        params.gravity=Gravity.TOP|Gravity.END; params.y=size*4;
-        try { wm.addView(bubble,params); } catch (RuntimeException e) { bubble=null; stopSelf(); return; }
+        bubbleParams.gravity=Gravity.TOP|Gravity.START;
+        android.content.SharedPreferences placement=getSharedPreferences("saha_bubble",MODE_PRIVATE);
+        bubbleParams.x=placement.getInt("x",windowWidth()-bubbleSize); bubbleParams.y=placement.getInt("y",bubbleSize*4);
+        clampBubble();
+        try { wm.addView(bubble,bubbleParams); } catch (RuntimeException e) { bubble=null; stopSelf(); return; }
         bubble.setOnClickListener(v->toggle());
         bubble.setOnLongClickListener(v->{stopSelf(); return true;});
+        bubble.setContentDescription("Saha AI: tap to speak, drag to move, hold to stop");
+        GestureDetector detector=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
+            private int startX,startY;
+            @Override public boolean onDown(android.view.MotionEvent e){startX=bubbleParams.x;startY=bubbleParams.y;return true;}
+            @Override public boolean onSingleTapUp(android.view.MotionEvent e){return bubble.performClick();}
+            @Override public void onLongPress(android.view.MotionEvent e){bubble.performLongClick();}
+            @Override public boolean onScroll(android.view.MotionEvent first,android.view.MotionEvent current,float dx,float dy){
+                if(first==null||bubble==null)return false;
+                bubbleParams.x=startX+Math.round(current.getRawX()-first.getRawX());
+                bubbleParams.y=startY+Math.round(current.getRawY()-first.getRawY());
+                clampBubble();
+                try{wm.updateViewLayout(bubble,bubbleParams);}catch(RuntimeException ignored){}
+                return true;
+            }
+        });
+        bubble.setOnTouchListener((v,e)->{
+            boolean handled=detector.onTouchEvent(e);
+            if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP||e.getActionMasked()==android.view.MotionEvent.ACTION_CANCEL)
+                placement.edit().putInt("x",bubbleParams.x).putInt("y",bubbleParams.y).apply();
+            return handled||e.getActionMasked()==android.view.MotionEvent.ACTION_UP;
+        });
+    }
+    private int windowWidth(){return getResources().getDisplayMetrics().widthPixels;}
+    private int windowHeight(){return getResources().getDisplayMetrics().heightPixels;}
+    private void clampBubble(){
+        bubbleParams.x=Math.max(0,Math.min(bubbleParams.x,windowWidth()-bubbleSize));
+        bubbleParams.y=Math.max(0,Math.min(bubbleParams.y,windowHeight()-bubbleSize));
+    }
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){
+        super.onConfigurationChanged(config);
+        if(bubbleParams!=null&&bubble!=null){clampBubble();try{wm.updateViewLayout(bubble,bubbleParams);}catch(RuntimeException ignored){}}
     }
     private void paint(boolean active){
         if(bubble==null)return;
@@ -71,6 +110,7 @@ public class FloatingService extends Service implements RecognitionListener {
         Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,new VoiceSettings(this).locale().toLanguageTag());
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
         listening=true;paint(true);
         try {recognizer.startListening(intent);} catch(RuntimeException e){finishListening();speak("Unable to listen.");}

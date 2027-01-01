@@ -22,6 +22,7 @@ Example commands (initial deterministic grammar):
 - cancel reminder at 16:20
 - calendar event 16:20 to 16:40 meeting (opens draft)
 - draft WhatsApp running five minutes late (choose recipient, send manually)
+- read WhatsApp (only active WhatsApp messages after separate Android notification-access opt-in)
 - ask AI explain this idea (only if a provider has been explicitly configured)
 - shopping list
 - remind me at 4:20 pm to call my friend
@@ -30,7 +31,7 @@ Example commands (initial deterministic grammar):
 - ನೋಟ್ ಮಾಡು ಹಾಲು
 - ನೋಟ್ ಓದು
 
-Reminder times must be in the future today. Multiple explicit times can be combined with “and”. Records are persisted locally and rearmed on boot, app update and permission restoration; overdue reminders are marked missed. Actual delivery, reboot behavior, speech behavior, and battery/background restrictions still need a physical-device test. Optional HTTPS AI connection settings and `ask AI ...` now exist. No live credentials/model/deployment included; unknown commands never silently route to a provider. Calendar and WhatsApp commands only open drafts, with the user personally saving or sending. No message read access and no Zoom API integration yet. See [roadmap](docs/ROADMAP.md).
+Reminder times must be in the future today. Multiple explicit times can be combined with “and”. Records are persisted locally and rearmed on boot, app update and permission restoration; overdue reminders are marked missed. Actual delivery, reboot behavior, speech behavior, and battery/background restrictions still need a physical-device test. Optional HTTPS AI connection settings and `ask AI ...` now exist. No live credentials/model/deployment included; unknown commands never silently route to a provider. Calendar and WhatsApp commands only open drafts, with the user personally saving or sending. Optional WhatsApp notification access is read-only on explicit request, limited to current message notifications, not chat history. No Zoom API integration yet. Voice language can be selected; local speech and offline TTS availability vary by device. See [roadmap](docs/ROADMAP.md).
 
 ## License
 MIT for the code in this repository. Third-party AI models and service terms are separate.

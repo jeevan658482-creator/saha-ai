@@ -23,6 +23,7 @@ public final class CommandEngine {
             "^(\\d{1,2}):(\\d{2})(?:\\s*(am|pm))?$", Pattern.CASE_INSENSITIVE);
     public interface DraftActions {
         boolean whatsapp(String message);
+        default String readWhatsApp(){return "WhatsApp notification access is not enabled.";}
         boolean calendar(String title, Instant start, Instant end);
     }
     private final DraftActions drafts;
@@ -58,6 +59,9 @@ public final class CommandEngine {
         if(cancel.matches()){
             Instant when=parseToday24(cancel.group(1));
             return when==null?"Invalid or ambiguous time.":reminders.cancelAt(when);
+        }
+        if(lower.equals("read whatsapp")||lower.equals("whatsapp messages")||lower.equals("ವಾಟ್ಸಾಪ್ ಮೆಸೇಜ್ ಓದು")){
+            return drafts==null?"WhatsApp notification access is not enabled.":drafts.readWhatsApp();
         }
         if(lower.startsWith("draft whatsapp ")) {
             String message=text.substring("draft whatsapp ".length()).trim();

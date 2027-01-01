@@ -53,6 +53,7 @@ class CoreTest {
         List<String> drafts=new ArrayList<>();
         CommandEngine.DraftActions actions=new CommandEngine.DraftActions(){
             public boolean whatsapp(String msg){drafts.add("WA:"+msg);return true;}
+            public String readWhatsApp(){return "Current message: hello";}
             public boolean calendar(String title,Instant s,Instant e){drafts.add("CAL:"+title);return true;}
         };
         CommandEngine e3=new CommandEngine(store,new CommandEngine.Reminders(){
@@ -70,6 +71,9 @@ class CoreTest {
         check(e3.handle("calendar event 16:20 to 16:25 meeting").contains("tap Save")&&drafts.get(1).equals("CAL:meeting"),"calendar draft");
         check(e3.handle("calendar event 16:25 to 16:20 bad").contains("end after start"),"calendar invalid");
         check(drafts.size()==2,"only valid handoffs");
+        check(e3.handle("read whatsapp").equals("Current message: hello"),"explicit read");
+        check(e3.handle("ವಾಟ್ಸಾಪ್ ಮೆಸೇಜ್ ಓದು").equals("Current message: hello"),"Kannada explicit read");
+        check(drafts.size()==2,"reading does not send");
         check(org.saha.ai.core.EndpointPolicy.explicitQuestion("ask ai hello").equals("hello"),"explicit AI");
         check(org.saha.ai.core.EndpointPolicy.explicitQuestion("note private") == null,"notes never sent");
         check(org.saha.ai.core.EndpointPolicy.explicitQuestion("what is weather")==null,"no silent fallback");

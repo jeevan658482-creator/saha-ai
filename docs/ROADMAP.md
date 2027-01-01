@@ -36,3 +36,9 @@ Implemented: initial native Android source, foreground floating control, determi
 - Managed endpoint scaffold with owner-token check, request body limits, serialized daily request quota and model allowlist. Disabled by default; no provider selected, deployed or used. Free compute allocation must be enforced by account configuration as well.
 - 48 Android core checks, 10 server tests and Android debug APK packaging/signature checks passed. GitHub CI uploads an APK artifact; CI debug signing keys may differ between runners, so use the private same-key test APK for upgrades or a CI APK only for a fresh install.
 - Physical-device runtime testing, WhatsApp read access, Zoom link creation, cross-device sync, managed backend deployment, subscriptions and website remain pending; do not claim completion.
+
+### Development build 0.4.0
+- Draggable floating bubble, local language selector (system/English/Kannada), offline TTS selection, app icon, local memory review and confirmed clear.
+- Explicit read-only view of active WhatsApp notifications after optional Android notification-listener opt-in. No chat-history access, background message storage, or auto-send.
+- 51 Android core checks plus 10 mocked server tests; verified Android APK compile/package/signature. v0.3 GitHub Actions build and APK artifact succeeded. v0.4 CI runs after commit.
+- Real Android smoke testing remains deferred at owner's direction. See TEST_PLAN.md; managed service, actual local model runtime, sync, Zoom and payments remain future decisions. Cloudflare login and website deployment postponed.

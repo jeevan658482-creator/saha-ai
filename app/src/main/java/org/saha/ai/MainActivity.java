@@ -25,6 +25,13 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         int padding = (int)(24 * getResources().getDisplayMetrics().density);
         root.setPadding(padding,padding,padding,padding);
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            if(Build.VERSION.SDK_INT>=30){
+                android.graphics.Insets sys=insets.getInsets(WindowInsets.Type.systemBars());
+                v.setPadding(padding+sys.left,padding+sys.top,padding+sys.right,padding+sys.bottom);
+            }
+            return insets;
+        });
         root.setBackgroundColor(0xfff2f8f6);
         TextView title = new TextView(this); title.setText("Saha AI"); title.setTextSize(32);
         root.addView(title);
@@ -54,8 +61,42 @@ public class MainActivity extends Activity {
             dispatcher.dispatch(command.getText().toString(),result::setText);
         });
         root.addView(result);
+        button(root,"View local notes and shopping list",()-> {
+            LocalStore store=new LocalStore(this);
+            String notes=String.join("\n",store.read("notes")), shopping=String.join("\n",store.read("shopping"));
+            TextView details=new TextView(this);details.setText("Notes:\n"+notes+"\n\nShopping:\n"+shopping);
+            ScrollView list=new ScrollView(this);list.addView(details);
+            new AlertDialog.Builder(this).setTitle("Local data").setView(list).setPositiveButton("Close",null).show();
+        });
+        button(root,"Clear notes and shopping list",()->new AlertDialog.Builder(this)
+            .setTitle("Clear local notes and shopping list?")
+            .setMessage("This deletes saved notes and shopping items on this phone. Reminders are not changed.")
+            .setPositiveButton("Clear",(d,w)->{
+                boolean removed=new LocalStore(this).clearNotesAndShopping();
+                Toast.makeText(this,removed?"Local notes and shopping list cleared.":"Could not clear saved data.",Toast.LENGTH_SHORT).show();
+            }).setNegativeButton("Cancel",null).show());
+        button(root,"Voice language",this::voiceDialog);
+        button(root,"WhatsApp notification access",this::notificationAccessDialog);
         button(root,"AI connection settings",this::connectionDialog);
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
+    }
+    private void voiceDialog(){
+        VoiceSettings prefs=new VoiceSettings(this);
+        String[] labels={"Device language","English (India)","Kannada (India)"};
+        String[] tags={"","en-IN","kn-IN"};
+        int selected=0;
+        for(int i=0;i<tags.length;i++)if(tags[i].equals(prefs.tag()))selected=i;
+        new AlertDialog.Builder(this).setTitle("Voice language")
+            .setSingleChoiceItems(labels,selected,(d,w)->{
+                prefs.set(tags[w]);d.dismiss();
+                Toast.makeText(this,"Language saved. Restart floating assistant to apply.",Toast.LENGTH_LONG).show();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void notificationAccessDialog(){
+        new AlertDialog.Builder(this).setTitle("Optional WhatsApp notification access")
+            .setMessage("Android's notification-access permission is broad. Saha only reads active WhatsApp notifications when you explicitly ask; it does not store or send them. It cannot read chat history. You can revoke access here at any time.")
+            .setPositiveButton("Open Android settings",(d,w)->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
+            .setNegativeButton("Cancel",null).show();
     }
     private void connectionDialog(){
         ConnectionSettings settings=new ConnectionSettings(this);

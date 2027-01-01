@@ -15,6 +15,7 @@ final class AndroidActions implements CommandEngine.DraftActions {
         try{context.startActivity(intent);return true;}
         catch(ActivityNotFoundException|SecurityException e){return false;}
     }
+    @Override public String readWhatsApp(){return WhatsAppNotifications.readCurrent();}
     @Override public boolean whatsapp(String message){
         Intent personal=new Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT,message).setPackage("com.whatsapp");

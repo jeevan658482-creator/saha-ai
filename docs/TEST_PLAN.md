@@ -1,0 +1,32 @@
+# Saha AI validation checklist
+
+Development builds are not yet a verified release. Automated tests cover deterministic routing, reminder time calculations, command safety and mock server policy. The Android compiler and signing checks do not prove the permission, voice or overlay experience on a real device.
+
+## Physical Android testing (deferred until owner chooses)
+Use a clean test profile with no private messages. Install the same-signer dev APK from the project owner or extract the ZIP. GitHub Actions artifacts use a runner debug key and may require a fresh install, so do not replace an installed app with a differently signed build.
+
+| Test | Expected result |
+| --- | --- |
+| Open setup, deny overlay or microphone | Floating service does not start, clear message |
+| Grant overlay + microphone, start | Small floating S button, visible stop notification |
+| Tap once, drag, tap again, long press | Listen only on tap; drag does not start recording; tap cancels; long press stops |
+| Select supported English/Kannada voice | On-device speech and offline TTS only; typed command remains if voice unavailable |
+| Say/type note and shopping command | Save exact text and quantity; repeat back; reopen app and recall |
+| Schedule two future reminder times | Both saved, permissions are checked, each fires separately |
+| Reboot before scheduled time | Pending records restore; past time shows missed when allowed |
+| Read reminders, cancel a distinct time | Matching reminder scheduled at that time is removed; duplicates are not silently removed |
+| Deny notification or exact alarm permission | No false confirmation |
+| Calendar draft | Native event screen opens with title/times; no event until user saves |
+| WhatsApp draft | Recipient selection and draft; no automatic Send |
+| Notification access disabled | Read WhatsApp explains permission is unavailable |
+| Enable optional notification access, use a test notification | Only current WhatsApp message notifications are read on explicit request; no chat history or other app data |
+| Disconnect AI endpoint | Questions report not connected; notes/reminders still work |
+| Use test HTTPS endpoint with synthetic input | Only explicit ask AI text sent; secrets encrypted; no automatic history |
+| Provider quota error or timeout | Explain limit/error, no fallback |
+| Clear local notes and shopping | Explicit confirmation before removal, reminders untouched |
+
+## Release gating
+- Real Android permission, overlay, notification and battery/OEM validation.
+- Kannada recognition and offline speech availability on target device.
+- Confirm model/engine choice and hosted identity/consent design; no deployments or purchases until approved.
+- Decide authenticated pairing and sync, Zoom OAuth setup, website telemetry, distribution and public release separately.
