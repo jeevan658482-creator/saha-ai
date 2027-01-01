@@ -78,6 +78,16 @@ public class SahaSmokeRunner extends Instrumentation {
         check(ReminderReceiver.schedule(target,cancelled,cancelAt),"cancellable alarm accepted");
         check(ReminderReceiver.actions(target).cancelAt(cancelAt).equals("Reminder cancelled."),"unique future alarm cancelled");
         check(store.all().stream().noneMatch(r->r.message.equals(cancelled)),"cancelled record removed");
+        Instant shared=Instant.ofEpochMilli(System.currentTimeMillis()+60000);
+        String first="synthetic-first-"+UUID.randomUUID(),second="synthetic-second-"+UUID.randomUUID();
+        check(ReminderReceiver.schedule(target,first,shared)&&ReminderReceiver.schedule(target,second,shared),"same-time reminders both scheduled");
+        check(ReminderReceiver.actions(target).cancelAt(shared).contains("Several"),"ambiguous voice cancellation rejected");
+        var firstRecord=store.all().stream().filter(r->r.message.equals(first)).findFirst().orElseThrow();
+        var secondRecord=store.all().stream().filter(r->r.message.equals(second)).findFirst().orElseThrow();
+        check(ReminderReceiver.cancelSelected(target,firstRecord),"specific reminder cancelled by identity");
+        check(store.get(firstRecord.id)==null&&store.get(secondRecord.id)!=null,"other same-time reminder preserved");
+        check(!ReminderReceiver.cancelSelected(target,firstRecord),"already removed record not cancelled again");
+        check(ReminderReceiver.cancelSelected(target,secondRecord),"cleanup second synthetic reminder");
     }
     private boolean overlayWindowPresent() throws Exception{
         try(android.os.ParcelFileDescriptor.AutoCloseInputStream in=
@@ -231,6 +241,7 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"AI provider not connected"),"connection status is honest by default");
                 check(hasText(a,"Local AI:"),"local runtime availability shown on dashboard");
                 check(hasText(a,"Start floating assistant"),"overlay start present");
+                check(hasText(a,"Permission status"),"diagnostic entry point present");
                 check(hasText(a,"Workspace"),"workspace overview present");
                 View settingsOption=find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().contains("Local AI engine options"));
                 Button settingsToggle=(Button)find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().equals("Settings & permissions"));
@@ -246,6 +257,15 @@ public class SahaSmokeRunner extends Instrumentation {
                 command(a,"note "+note);check(hasText(a,"I noted: "+note),"note saved and confirmed");
                 command(a,"read notes");check(hasText(a,note),"note recalled");
                 command(a,"ask ai synthetic question");check(hasText(a,"AI is not connected"),"AI disabled by default");
+                command(a,"ask local");check(hasText(a,"Enter a question after ask local"),"explicit local question requires text");
+                var worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+                Object other=new Object();var finishJob=new java.util.concurrent.CountDownLatch(1);
+                try{
+                    var started=org.saha.ai.core.LocalJobs.submit(worker,other,()->{try{finishJob.await();}catch(InterruptedException ignored){Thread.currentThread().interrupt();}},()->{});
+                    check(started!=null,"synthetic independent model task acquired lease");
+                    command(a,"ask local synthetic test");check(hasText(a,"local model task is already in progress"),"typed local request respects shared busy state");
+                }finally{finishJob.countDown();worker.shutdown();}
+
                 command(a,"read whatsapp");check(hasText(a,"not enabled"),"WhatsApp access disabled by default");
                 command(a,"remind me 25:00 invalid");check(hasText(a,"invalid"),"bad reminder rejected");
                 command(a,"draft Zoom link https://zoom.us/s/12345678901?zak=synthetic");check(hasText(a,"not accepted"),"host links refused");

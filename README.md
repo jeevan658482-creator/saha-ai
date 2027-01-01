@@ -30,6 +30,7 @@ Example commands (initial deterministic grammar):
 - draft WhatsApp running five minutes late (choose recipient, send manually)
 - read WhatsApp (only active WhatsApp messages after separate Android notification-access opt-in)
 - ask AI explain this idea (only if a provider has been explicitly configured)
+- ask local explain this idea (typed or floating voice, explicitly imported model; no remote fallback)
 - shopping list
 - remind me at 4:20 pm to call my friend
 - remind me 16:25 meeting
@@ -46,10 +47,16 @@ Example commands (initial deterministic grammar):
 
 Reminder times must be in the future. If no date is provided, today is assumed; use today, tomorrow, or an explicit YYYY-MM-DD date before the times. Multiple explicit times can be combined with “and”. Records are persisted locally and rearmed on boot, app update and permission restoration; overdue reminders are marked missed. Android Doze and manufacturer battery policies may delay delivery even when an exact-alarm permission is granted (especially alerts five minutes apart); timestamps are scheduling targets, not guaranteed delivery times. Actual device delivery, reboot behavior and speech still need a physical-device test. Optional HTTPS AI connection settings and `ask AI ...` now exist. Local engine trial settings list llama.cpp (recommended), Google LiteRT-LM and MLC LLM; selection saves a preference only; Ask local runs an explicitly imported model only when its runtime is present. No model download occurs automatically. No live credentials/model/deployment included; unknown commands never silently route to a provider. Calendar and WhatsApp commands only open drafts, with the user personally saving or sending. Explicit alarm commands hand off to the installed Clock app without skipping its UI; Saha cannot verify that the Clock saved the alarm or which date it chose. Optional WhatsApp notification access is read-only on explicit request, limited to current message notifications, not chat history. No Zoom API integration yet. Voice language can be selected; local speech and offline TTS availability vary by device. See [roadmap](docs/ROADMAP.md).
 
+Floating voice supports explicit “ask local …” using the chosen imported local model. During generation the bubble remains visibly active; tapping cancels, holding stops the assistant. Local model and file jobs are mutually exclusive across the dashboard and floating service, with owner-specific cancellation. Voice questions are not silently saved or sent online; trained quality and actual phone speech still need separate verification.
+
 ## Local model management
 Connections → Local engine provides candidate selection, explicit file import, size and runtime status, local testing, and an explicit removal of the private imported copy. The original file is not deleted and no download begins automatically.
 
+## Permission diagnostics
+Permission status shows current overlay, microphone, notifications/channel, exact-alarm, local speech engine and battery-exemption observations. It opens only the selected Android settings when you tap a button; no permission or exemption is requested automatically. Status is not proof of physical delivery.
+
 ## Private memory management
+Manage items → Reminders also provides a date/time form and cancellation of one explicitly selected reminder, even if several reminders have the same time. Ambiguous or invalid local times are rejected.
 Open Memories → Manage items to edit a saved note or shopping entry, delete one note, or mark a selected purchase bought. Changes stay local and a stale list cannot overwrite newer voice entries. Deletion requires confirmation.
 
 ## Offline memory transfer

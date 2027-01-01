@@ -12,6 +12,10 @@ import android.view.*;
 import android.widget.*;
 import java.time.Clock;
 import java.util.*;
+import java.util.concurrent.*;
+import org.saha.ai.core.LocalJobs;
+import org.saha.ai.core.EndpointPolicy;
+import org.saha.ai.core.LocalEngineCandidate;
 
 public class FloatingService extends Service implements RecognitionListener {
     private WindowManager wm;
@@ -23,6 +27,10 @@ public class FloatingService extends Service implements RecognitionListener {
     private boolean listening, ttsReady;
     private org.saha.ai.core.CommandEngine engine;
     private AssistantDispatcher dispatcher;
+    private final ExecutorService localWorker=Executors.newSingleThreadExecutor();
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private boolean generatingLocal,destroyed;
+    private volatile boolean localCancelled;
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager nm=getSystemService(NotificationManager.class);
@@ -108,6 +116,7 @@ public class FloatingService extends Service implements RecognitionListener {
     }
     private void finishListening(){listening=false;paint(false);}
     private void toggle(){
+        if(generatingLocal){localCancelled=true;LocalJobs.cancel(this);if(bubble!=null)bubble.setContentDescription("Stopping local AI");return;}
         if(recognizer==null){speak("On-device speech recognition is not available. Use the typed command screen.");return;}
         if(listening){recognizer.cancel();finishListening();return;}
         if(voice!=null)voice.stop();
@@ -127,7 +136,42 @@ public class FloatingService extends Service implements RecognitionListener {
         if(!listening)return;
         finishListening();
         ArrayList<String> phrases=results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if(dispatcher!=null)dispatcher.dispatch(phrases==null||phrases.isEmpty()?null:phrases.get(0),this::speak);
+        String heard=phrases==null||phrases.isEmpty()?null:phrases.get(0);
+        String command=heard==null?null:org.saha.ai.core.CommandEngine.stripGreeting(heard);
+        if(EndpointPolicy.requestsLocal(command)){
+            String question=EndpointPolicy.explicitLocalQuestion(command);
+            if(question==null){speak("Say ask local, followed by a question.");return;}
+            askLocal(question);return;
+        }
+        if(dispatcher!=null)dispatcher.dispatch(heard,this::speak);
+    }
+    private void askLocal(String question){
+        LocalEngineCandidate candidate=new LocalEnginePreferences(this).selected();
+        if(candidate==LocalEngineCandidate.MLC_LLM){speak("MLC LLM is not connected. No online provider was contacted.");return;}
+        boolean liteRt=candidate==LocalEngineCandidate.LITERT_LM;
+        if(!(liteRt?LiteRtTrialRuntime.available():LlamaTrialNative.available())){
+            speak("The selected local runtime is unavailable. No online provider was contacted.");return;
+        }
+        java.io.File directory=new java.io.File(getNoBackupFilesDir(),liteRt?"litert-model-trial":"llama-model-trial");
+        java.io.File model=new java.io.File(directory,liteRt?"chosen-model.litertlm":"chosen-model.gguf");
+        if(!model.isFile()){speak("Import a compatible model in Saha Connections. No model was downloaded.");return;}
+        if(LocalJobs.busy()){speak("Another local task is in progress.");return;}
+        localCancelled=false;generatingLocal=true;
+        paint(true);bubble.setText("…");bubble.setContentDescription("Local AI generating. Tap to stop.");
+        Future<?> job=LocalJobs.submit(localWorker,this,()->{
+            String answer;try{
+                if(localCancelled)throw new IllegalStateException("Cancelled");
+                answer=liteRt?LiteRtTrialRuntime.infer(directory,model,getCacheDir(),question):LlamaTrialNative.infer(directory,model,question);
+            }catch(Exception|LinkageError e){answer="Local AI could not answer. Check the imported model and available memory.";}
+            final String result=answer;
+            main.post(()->{
+                if(destroyed)return;
+                generatingLocal=false;paint(false);
+                bubble.setContentDescription("Saha AI: tap to speak, drag to move, hold to stop");
+                if(!localCancelled)speak(result);
+            });
+        },()->{localCancelled=true;if(liteRt)LiteRtTrialRuntime.cancel();else LlamaTrialNative.cancel();});
+        if(job==null){generatingLocal=false;paint(false);bubble.setContentDescription("Saha AI: tap to speak, drag to move, hold to stop");speak("Another local task is in progress.");}
     }
     @Override public void onError(int error){if(listening){finishListening();speak("I didn't catch that. Try again.");}}
     @Override public void onReadyForSpeech(Bundle params){}
@@ -139,6 +183,7 @@ public class FloatingService extends Service implements RecognitionListener {
     @Override public void onEvent(int eventType,Bundle params){}
     @Override public android.os.IBinder onBind(Intent intent){return null;}
     @Override public void onDestroy(){
+        destroyed=true;localCancelled=true;LocalJobs.cancel(this);localWorker.shutdown();
         if(dispatcher!=null)dispatcher.close();
         if(recognizer!=null){recognizer.cancel();recognizer.destroy();}
         if(voice!=null){voice.stop();voice.shutdown();}

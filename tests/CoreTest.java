@@ -32,6 +32,36 @@ class CoreTest {
         check(org.saha.ai.core.MemoryEntries.change("notes",memoryList,memoryList,0,"  ").isEmpty(),"blank edit rejected");
         check(org.saha.ai.core.MemoryEntries.change("notes",memoryList,memoryList,0,"x".repeat(2001)).isEmpty(),"oversize edit rejected");
         check(memoryList.equals(List.of("apple","milk","apple")),"source snapshot not modified");
+        check(org.saha.ai.core.EndpointPolicy.explicitLocalQuestion("Ask LOCAL explain gravity").equals("explain gravity"),"explicit local question");
+        check(org.saha.ai.core.EndpointPolicy.explicitLocalQuestion("ask AI explain gravity")==null,"remote request not local");
+        check(org.saha.ai.core.EndpointPolicy.explicitQuestion("ask local explain gravity")==null,"local never routed remotely");
+        check(org.saha.ai.core.EndpointPolicy.requestsLocal("ask local"),"empty local request identified");
+        check(org.saha.ai.core.EndpointPolicy.explicitLocalQuestion("ask local ")==null,"empty local question rejected");
+        var worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+        Object ownerA=new Object(),ownerB=new Object();
+        var entered=new java.util.concurrent.CountDownLatch(1);var jobRelease=new java.util.concurrent.CountDownLatch(1);
+        var cancelled=new java.util.concurrent.atomic.AtomicInteger();
+        try{
+            var job=org.saha.ai.core.LocalJobs.submit(worker,ownerA,()->{entered.countDown();try{jobRelease.await();}catch(InterruptedException ignored){Thread.currentThread().interrupt();}},cancelled::incrementAndGet);
+            check(job!=null&&entered.await(3,java.util.concurrent.TimeUnit.SECONDS)&&org.saha.ai.core.LocalJobs.busy(),"one model job has lease");
+            check(org.saha.ai.core.LocalJobs.submit(worker,ownerB,()->{},()->{})==null,"competing model or import rejected");
+            check(!org.saha.ai.core.LocalJobs.cancel(ownerB)&&cancelled.get()==0,"other surface cannot cancel");
+            check(org.saha.ai.core.LocalJobs.cancel(ownerA)&&cancelled.get()==1&&org.saha.ai.core.LocalJobs.busy(),"owner cancellation retains lease until exit");
+            jobRelease.countDown();job.get(3,java.util.concurrent.TimeUnit.SECONDS);
+            check(!org.saha.ai.core.LocalJobs.busy(),"completed job releases lease");
+            var nextJob=org.saha.ai.core.LocalJobs.submit(worker,ownerB,()->{},()->{});
+            nextJob.get(3,java.util.concurrent.TimeUnit.SECONDS);
+            check(!org.saha.ai.core.LocalJobs.busy(),"next owner can start after completion");
+        }catch(Exception e){throw new AssertionError(e);}finally{jobRelease.countDown();worker.shutdownNow();}
+        var ready=new org.saha.ai.core.CapabilityStatus(true,true,true,true,true,true,false);
+        check(ready.floatingReady()&&ready.voiceReady()&&ready.remindersReady(),"permission readiness independent of battery exemption");
+        check(ready.report().contains("not proof"),"readiness not delivery guarantee");
+        var missingSpeech=new org.saha.ai.core.CapabilityStatus(true,true,true,true,true,false,true);
+        check(missingSpeech.floatingReady()&&!missingSpeech.voiceReady()&&missingSpeech.remindersReady(),"typed and reminders work without speech prerequisite");
+        var blockedChannel=new org.saha.ai.core.CapabilityStatus(true,true,true,false,true,true,true);
+        check(!blockedChannel.remindersReady(),"blocked channel cannot claim reminder readiness");
+        var blockedOverlay=new org.saha.ai.core.CapabilityStatus(false,true,true,true,true,true,true);
+        check(!blockedOverlay.floatingReady()&&!blockedOverlay.voiceReady(),"missing overlay permission not reported ready");
         Map<String,List<String>> items=new HashMap<>();
         List<Instant> times=new ArrayList<>();
         CommandEngine.Store store=new CommandEngine.Store(){
@@ -39,6 +69,19 @@ class CoreTest {
             public List<String> read(String c){return items.getOrDefault(c,List.of());}
         };
         Clock clock=Clock.fixed(Instant.parse("2027-01-01T09:30:00Z"),ZoneId.of("Asia/Kolkata"));
+        var form=org.saha.ai.core.ReminderInput.parse("  meeting  ","2027-01-01 16:20",clock);
+        check(form.message().equals("meeting")&&form.when().equals(Instant.parse("2027-01-01T10:50:00Z")),"reminder form uses exact local time");
+        for(String bad:List.of("2027-02-30 12:00","2027-01-01 14:00","2027-01-01 25:01")){
+            try{org.saha.ai.core.ReminderInput.parse("meeting",bad,clock);throw new AssertionError("invalid reminder form");}
+            catch(IllegalArgumentException expected){check(true,"invalid date/time rejected");}
+        }
+        try{org.saha.ai.core.ReminderInput.parse(" ","2027-01-01 16:20",clock);throw new AssertionError("blank reminder form");}
+        catch(IllegalArgumentException expected){check(true,"blank reminder form rejected");}
+        Clock formDst=Clock.fixed(Instant.parse("2027-01-01T00:00:00Z"),ZoneId.of("America/New_York"));
+        for(String ambiguous:List.of("2027-03-14 02:30","2027-11-07 01:30")){
+            try{org.saha.ai.core.ReminderInput.parse("meeting",ambiguous,formDst);throw new AssertionError("ambiguous local time accepted");}
+            catch(IllegalArgumentException expected){check(true,"DST ambiguous/nonexistent time rejected");}
+        }
         CommandEngine engine=new CommandEngine(store,(m,t)->{times.add(t);return true;},clock);
         check(engine.handle("read notes").equals("Nothing saved yet."),"empty");
         check(engine.handle("note Buy carrots 1 kg").contains("Buy carrots 1 kg"),"note");
