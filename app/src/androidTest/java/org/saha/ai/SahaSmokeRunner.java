@@ -78,6 +78,16 @@ public class SahaSmokeRunner extends Instrumentation {
         check(ReminderReceiver.schedule(target,cancelled,cancelAt),"cancellable alarm accepted");
         check(ReminderReceiver.actions(target).cancelAt(cancelAt).equals("Reminder cancelled."),"unique future alarm cancelled");
         check(store.all().stream().noneMatch(r->r.message.equals(cancelled)),"cancelled record removed");
+        Instant shared=Instant.ofEpochMilli(System.currentTimeMillis()+60000);
+        String first="synthetic-first-"+UUID.randomUUID(),second="synthetic-second-"+UUID.randomUUID();
+        check(ReminderReceiver.schedule(target,first,shared)&&ReminderReceiver.schedule(target,second,shared),"same-time reminders both scheduled");
+        check(ReminderReceiver.actions(target).cancelAt(shared).contains("Several"),"ambiguous voice cancellation rejected");
+        var firstRecord=store.all().stream().filter(r->r.message.equals(first)).findFirst().orElseThrow();
+        var secondRecord=store.all().stream().filter(r->r.message.equals(second)).findFirst().orElseThrow();
+        check(ReminderReceiver.cancelSelected(target,firstRecord),"specific reminder cancelled by identity");
+        check(store.get(firstRecord.id)==null&&store.get(secondRecord.id)!=null,"other same-time reminder preserved");
+        check(!ReminderReceiver.cancelSelected(target,firstRecord),"already removed record not cancelled again");
+        check(ReminderReceiver.cancelSelected(target,secondRecord),"cleanup second synthetic reminder");
     }
     private boolean overlayWindowPresent() throws Exception{
         try(android.os.ParcelFileDescriptor.AutoCloseInputStream in=

@@ -16,6 +16,7 @@ import org.saha.ai.core.LocalModelImport;
 import org.saha.ai.core.EngineBenchmark;
 import org.saha.ai.core.LocalJobs;
 import org.saha.ai.core.EndpointPolicy;
+import org.saha.ai.core.ReminderInput;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.io.File;
 import java.io.InputStream;
@@ -323,8 +324,40 @@ public class MainActivity extends Activity {
     }
     private void manageMemoryCategory(){
         new AlertDialog.Builder(this).setTitle("Manage private memory")
-            .setItems(new String[]{"Notes","Shopping list"},(d,w)->manageMemory(w==0?"notes":"shopping"))
+            .setItems(new String[]{"Notes","Shopping list","Reminders"},(d,w)->{if(w==2)manageReminders();else manageMemory(w==0?"notes":"shopping");})
             .setNegativeButton("Close",null).show();
+    }
+    private void manageReminders(){
+        var rows=new ReminderStore(this).all();rows.sort(java.util.Comparator.comparing(r->r.when));
+        String[] labels=new String[rows.size()];
+        for(int i=0;i<labels.length;i++){
+            var r=rows.get(i);labels[i]=r.when.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" • "+r.message;
+        }
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Manage reminders")
+            .setPositiveButton("Add reminder",(d,w)->newReminderDialog()).setNegativeButton("Close",null);
+        if(labels.length==0)builder.setMessage("No pending reminders.");
+        else builder.setItems(labels,(d,w)->new AlertDialog.Builder(this).setTitle("Cancel this reminder?")
+            .setMessage(labels[w]).setPositiveButton("Cancel reminder",(x,y)->{
+                boolean removed=ReminderReceiver.cancelSelected(this,rows.get(w));refreshSummary();
+                Toast.makeText(this,removed?"Selected reminder cancelled.":"Reminder changed or already delivered. Nothing else cancelled.",Toast.LENGTH_LONG).show();manageReminders();
+            }).setNegativeButton("Keep reminder",null).show());
+        builder.show();
+    }
+    private void newReminderDialog(){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        EditText message=new EditText(this);message.setHint("What should I remind you about?");form.addView(message);
+        EditText dateTime=new EditText(this);dateTime.setSingleLine(true);dateTime.setHint("YYYY-MM-DD HH:mm");
+        dateTime.setText(java.time.LocalDateTime.now().plusMinutes(10).format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")));form.addView(dateTime);
+        TextView status=text("Time zone: "+java.time.ZoneId.systemDefault()+". Phone battery and notification permissions can delay delivery.",13,MUTED);form.addView(status);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Add a local reminder").setView(form)
+            .setPositiveButton("Set reminder",null).setNegativeButton("Cancel",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                var request=ReminderInput.parse(message.getText().toString(),dateTime.getText().toString(),Clock.systemDefaultZone());
+                if(!ReminderReceiver.schedule(this,request.message(),request.when())){status.setText("Reminder not set. Check exact alarm and notification permissions.");return;}
+                dialog.dismiss();refreshSummary();Toast.makeText(this,"Reminder scheduled.",Toast.LENGTH_SHORT).show();manageReminders();
+            }catch(IllegalArgumentException ex){status.setText(ex.getMessage());}
+        }));dialog.show();
     }
     private void manageMemory(String category){
         LocalStore store=new LocalStore(this);

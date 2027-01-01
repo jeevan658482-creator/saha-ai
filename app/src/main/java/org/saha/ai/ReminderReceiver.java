@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public class ReminderReceiver extends BroadcastReceiver {
     static final String CHANNEL = "saha_reminders";
+    private static final Object LOCK=new Object();
     private static final String ACTION = "org.saha.ai.REMINDER";
     static void ensureChannel(Context c) {
         c.getSystemService(NotificationManager.class).createNotificationChannel(
@@ -33,30 +34,41 @@ public class ReminderReceiver extends BroadcastReceiver {
                 return out;
             }
             @Override public String cancelAt(Instant instant){
-                ReminderStore store=new ReminderStore(context);
-                java.util.List<ReminderStore.Record> found=new java.util.ArrayList<>();
-                for(ReminderStore.Record r:store.all()) if(r.when.equals(instant))found.add(r);
-                if(found.isEmpty())return "No matching reminder.";
-                if(found.size()>1)return "Several reminders match that time. None cancelled.";
-                ReminderStore.Record r=found.get(0);
-                if(!store.remove(r.id))return "Could not cancel reminder.";
-                PendingIntent pi=PendingIntent.getBroadcast(context,0,alarmIntent(context,r.id),
-                  PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
-                if(pi!=null){context.getSystemService(AlarmManager.class).cancel(pi);pi.cancel();}
-                return "Reminder cancelled.";
+                synchronized(LOCK){
+                    java.util.List<ReminderStore.Record> found=new java.util.ArrayList<>();
+                    for(ReminderStore.Record r:new ReminderStore(context).all())if(r.when.equals(instant))found.add(r);
+                    if(found.isEmpty())return "No matching reminder.";
+                    if(found.size()>1)return "Several reminders match that time. None cancelled.";
+                    return cancelSelected(context,found.get(0))?"Reminder cancelled.":"Could not cancel reminder.";
+                }
             }
         };
+    }
+    /** Cancel only the specific record the owner reviewed. No guessing if it was delivered or changed. */
+    static boolean cancelSelected(Context context, ReminderStore.Record expected){
+        if(expected==null)return false;
+        synchronized(LOCK){
+            ReminderStore store=new ReminderStore(context);ReminderStore.Record current=store.get(expected.id);
+            if(current==null||!current.when.equals(expected.when)||!current.message.equals(expected.message))return false;
+            if(!store.remove(current.id))return false;
+            PendingIntent pi=PendingIntent.getBroadcast(context,0,alarmIntent(context,current.id),
+                PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
+            if(pi!=null){context.getSystemService(AlarmManager.class).cancel(pi);pi.cancel();}
+            return true;
+        }
     }
     private static Intent alarmIntent(Context context,String id){
         return new Intent(context,ReminderReceiver.class).setAction(ACTION).setData(Uri.parse("saha-reminder://"+id));
     }
     static boolean schedule(Context context, String message, Instant when) {
+        synchronized(LOCK){
         if (!canSchedule(context) || !when.isAfter(Instant.now())) return false;
         ReminderStore store=new ReminderStore(context);
         ReminderStore.Record record=new ReminderStore.Record(UUID.randomUUID().toString(),message,when);
         if(!store.put(record)) return false;
         if(!scheduleExisting(context,record)){store.remove(record.id);return false;}
         return true;
+        }
     }
     private static boolean scheduleExisting(Context context,ReminderStore.Record record){
         if(!canSchedule(context))return false;
@@ -70,10 +82,12 @@ public class ReminderReceiver extends BroadcastReceiver {
         } catch(SecurityException e){pending.cancel();return false;}
     }
     static void restore(Context context){
+        synchronized(LOCK){
         ReminderStore store=new ReminderStore(context);
         for(ReminderStore.Record record:store.all()){
             if(record.when.isAfter(Instant.now())) scheduleExisting(context,record);
             else deliver(context,record,store,true);
+        }
         }
     }
     private static void deliver(Context context,ReminderStore.Record record,ReminderStore store,boolean missed){
@@ -89,6 +103,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         store.remove(record.id);
     }
     @Override public void onReceive(Context context,Intent intent) {
+        synchronized(LOCK){
         String action=intent.getAction();
         if(Intent.ACTION_BOOT_COMPLETED.equals(action)||Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 ||AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(action)){
@@ -101,5 +116,6 @@ public class ReminderReceiver extends BroadcastReceiver {
         // A replay/early broadcast cannot send a reminder before its recorded time.
         if(record.when.isAfter(Instant.now())){scheduleExisting(context,record);return;}
         deliver(context,record,store,false);
+        }
     }
 }

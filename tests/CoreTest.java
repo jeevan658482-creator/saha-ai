@@ -60,6 +60,19 @@ class CoreTest {
             public List<String> read(String c){return items.getOrDefault(c,List.of());}
         };
         Clock clock=Clock.fixed(Instant.parse("2027-01-01T09:30:00Z"),ZoneId.of("Asia/Kolkata"));
+        var form=org.saha.ai.core.ReminderInput.parse("  meeting  ","2027-01-01 16:20",clock);
+        check(form.message().equals("meeting")&&form.when().equals(Instant.parse("2027-01-01T10:50:00Z")),"reminder form uses exact local time");
+        for(String bad:List.of("2027-02-30 12:00","2027-01-01 14:00","2027-01-01 25:01")){
+            try{org.saha.ai.core.ReminderInput.parse("meeting",bad,clock);throw new AssertionError("invalid reminder form");}
+            catch(IllegalArgumentException expected){check(true,"invalid date/time rejected");}
+        }
+        try{org.saha.ai.core.ReminderInput.parse(" ","2027-01-01 16:20",clock);throw new AssertionError("blank reminder form");}
+        catch(IllegalArgumentException expected){check(true,"blank reminder form rejected");}
+        Clock formDst=Clock.fixed(Instant.parse("2027-01-01T00:00:00Z"),ZoneId.of("America/New_York"));
+        for(String ambiguous:List.of("2027-03-14 02:30","2027-11-07 01:30")){
+            try{org.saha.ai.core.ReminderInput.parse("meeting",ambiguous,formDst);throw new AssertionError("ambiguous local time accepted");}
+            catch(IllegalArgumentException expected){check(true,"DST ambiguous/nonexistent time rejected");}
+        }
         CommandEngine engine=new CommandEngine(store,(m,t)->{times.add(t);return true;},clock);
         check(engine.handle("read notes").equals("Nothing saved yet."),"empty");
         check(engine.handle("note Buy carrots 1 kg").contains("Buy carrots 1 kg"),"note");

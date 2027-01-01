@@ -53,6 +53,7 @@ Floating voice supports explicit “ask local …” using the chosen imported l
 Connections → Local engine provides candidate selection, explicit file import, size and runtime status, local testing, and an explicit removal of the private imported copy. The original file is not deleted and no download begins automatically.
 
 ## Private memory management
+Manage items → Reminders also provides a date/time form and cancellation of one explicitly selected reminder, even if several reminders have the same time. Ambiguous or invalid local times are rejected.
 Open Memories → Manage items to edit a saved note or shopping entry, delete one note, or mark a selected purchase bought. Changes stay local and a stale list cannot overwrite newer voice entries. Deletion requires confirmation.
 
 ## Offline memory transfer
