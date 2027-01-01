@@ -149,7 +149,13 @@ class CoreTest {
             try{org.saha.ai.core.LocalModelImport.copyGguf(new java.io.ByteArrayInputStream(valid),dir,5);throw new AssertionError("size cap ignored");}catch(java.io.IOException expected){check(true,"reject oversized stream");}
             check(Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),valid),"bad import preserves old model");
             check(Objects.requireNonNull(dir.list()).length==1,"temporary imports cleaned");
-            java.nio.file.Files.delete(saved.toPath());java.nio.file.Files.delete(dir.toPath());
+            byte[] lite={'L','I','T','E','R','T','L','M',1,2,3};
+            check(org.saha.ai.core.LocalModelImport.copyLiteRt(new java.io.ByteArrayInputStream(lite),dir,32)==11,"bounded LiteRT import");
+            java.io.File litert=new java.io.File(dir,"chosen-model.litertlm");
+            check(Arrays.equals(java.nio.file.Files.readAllBytes(litert.toPath()),lite),"LiteRT bytes retained");
+            try{org.saha.ai.core.LocalModelImport.copyLiteRt(new java.io.ByteArrayInputStream(valid),dir,32);throw new AssertionError("wrong model format accepted");}catch(java.io.IOException expected){check(true,"reject mismatched model format");}
+            check(Arrays.equals(java.nio.file.Files.readAllBytes(litert.toPath()),lite),"bad format retains LiteRT model");
+            java.nio.file.Files.delete(litert.toPath());java.nio.file.Files.delete(saved.toPath());java.nio.file.Files.delete(dir.toPath());
         }catch(java.io.IOException ex){throw new AssertionError(ex);}
         System.out.println(testCount+" core checks passed.");
     }

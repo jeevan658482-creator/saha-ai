@@ -8,22 +8,29 @@ import java.util.Arrays;
 public final class LocalModelImport {
     public static final long MAX_BYTES=2L*1024*1024*1024;
     private static final byte[] MAGIC={'G','G','U','F'};
+    private static final byte[] LITERT_MAGIC={'L','I','T','E','R','T','L','M'};
     private LocalModelImport(){}
     public static long copyGguf(InputStream source, File privateDir,long maxBytes) throws IOException{
-        if(source==null||privateDir==null||maxBytes<4||maxBytes>MAX_BYTES)throw new IllegalArgumentException("Invalid import parameters.");
+        return copy(source,privateDir,maxBytes,MAGIC,"chosen-model.gguf");
+    }
+    public static long copyLiteRt(InputStream source, File privateDir,long maxBytes) throws IOException{
+        return copy(source,privateDir,maxBytes,LITERT_MAGIC,"chosen-model.litertlm");
+    }
+    private static long copy(InputStream source,File privateDir,long maxBytes,byte[] magic,String filename) throws IOException{
+        if(source==null||privateDir==null||maxBytes<magic.length||maxBytes>MAX_BYTES)throw new IllegalArgumentException("Invalid import parameters.");
         if(!privateDir.isDirectory()&&!privateDir.mkdirs())throw new IOException("Cannot create private model directory.");
         File directory=privateDir.getCanonicalFile();
-        Path output=directory.toPath().resolve("chosen-model.gguf");
+        Path output=directory.toPath().resolve(filename);
         Path temporary=Files.createTempFile(directory.toPath(),"import-",".tmp");
         try{
-            byte[] header=new byte[4];
+            byte[] header=new byte[magic.length];
             int offset=0;
             while(offset<header.length){
                 int n=source.read(header,offset,header.length-offset);
-                if(n<=0)throw new IOException("Incomplete GGUF header.");
+                if(n<=0)throw new IOException("Incomplete model header.");
                 offset+=n;
             }
-            if(!Arrays.equals(header,MAGIC))throw new IOException("Choose a GGUF file.");
+            if(!Arrays.equals(header,magic))throw new IOException("Choose a matching model file.");
             long size=header.length;
             try(FileOutputStream stream=new FileOutputStream(temporary.toFile())){
                 stream.write(header);
@@ -34,7 +41,7 @@ public final class LocalModelImport {
                     if(n>maxBytes-size)throw new IOException("Model exceeds the 2 GB trial limit.");
                     stream.write(buffer,0,n);size+=n;
                 }
-                if(size<=4)throw new IOException("Incomplete GGUF file.");
+                if(size<=magic.length)throw new IOException("Incomplete model file.");
                 stream.getFD().sync();
             }
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Import cancelled.");

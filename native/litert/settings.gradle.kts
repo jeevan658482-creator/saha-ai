@@ -5,3 +5,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "saha-litert-trial"
 include(":bridge")
+include(":app")

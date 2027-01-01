@@ -32,10 +32,16 @@ jobs:
             "$MANAGER" --sdk_root="$SDK" --install "platforms;android-36"
           fi
       - name: Compile standalone adapter with pinned SDK
-        run: gradle -p native/litert :bridge:assembleDebug
+        run: gradle -p native/litert :bridge:assembleDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: litert-trial-bridge
           path: native/litert/bridge/build/outputs/aar/*.aar
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Saha-AI-optional-LiteRT-trial-APK
+          path: native/litert/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
