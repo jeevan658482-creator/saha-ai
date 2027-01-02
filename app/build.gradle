@@ -1,6 +1,8 @@
 plugins { id 'com.android.application' }
 def trialDir = providers.gradleProperty('sahaLlamaNativeDir').orNull
 def standardNativeDir = providers.gradleProperty('sahaStandardLlamaDir').orNull
+def localBuild = providers.gradleProperty('sahaLocalBuild').map { it.toBoolean() }.orElse(false).get()
+if (localBuild && trialDir != null) throw new GradleException('Local build uses the standard native directory')
 if (trialDir != null && standardNativeDir != null) throw new GradleException('Choose one native packaging mode')
 android {
     namespace 'org.saha.ai'
@@ -9,8 +11,10 @@ android {
         applicationId 'org.saha.ai'
         minSdk 26
         targetSdk 35
-        versionCode providers.gradleProperty('sahaVersionCode').orElse('37').get().toInteger()
-        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.26').get()
+        versionCode providers.gradleProperty('sahaVersionCode').orElse('38').get().toInteger()
+        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.27').get()
+        manifestPlaceholders = [sahaAppLabel: (localBuild ? 'Saha AI (local build)' : 'Saha AI')]
+        if (localBuild) applicationIdSuffix '.local'
         testInstrumentationRunner 'org.saha.ai.SahaSmokeRunner'
     }
     if (trialDir != null) {

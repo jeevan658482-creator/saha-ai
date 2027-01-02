@@ -18,7 +18,7 @@
         <intent><action android:name="android.speech.RecognitionService"/></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     </queries>
-    <application android:theme="@style/AppTheme" android:label="Saha AI" android:icon="@drawable/saha_icon"
+    <application android:theme="@style/AppTheme" android:label="${sahaAppLabel}" android:icon="@drawable/saha_icon"
         android:allowBackup="false" android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
