@@ -592,6 +592,20 @@ class CoreTest {
         check(shoppingReminders.handle("find memory carrot").contains("carrot 1 kg"),"explicit memory command returns local saved quantity");
         check(shoppingReminders.handle("find memory missing").equals("No saved memory matches that query."),"no match reported honestly");
         check(shoppingReminders.handle("ನೆನಪು ಹುಡುಕು tomato").contains("tomato 2 kg"),"Kannada alias searches local memory");
+        var diag=new org.saha.ai.core.SampledProcessMemory.Samples();
+        check(diag.report().contains("unavailable"),"without samples memory unavailable");
+        diag.before(1024);diag.add(2048,true);diag.add(1536,false);
+        check(diag.report().contains("baseline 1.0 MiB")&&diag.report().contains("highest 2.0 MiB"),"PSS baseline and maximum measured");
+        check(diag.report().contains("increase 1.0 MiB")&&diag.report().contains("3 samples, 1 during run"),"PSS observed difference and sample count");
+        check(diag.report().contains("not model-only RAM or an exact peak"),"memory report distinguishes process PSS");
+        var shortDiag=new org.saha.ai.core.SampledProcessMemory.Samples();shortDiag.before(4096);shortDiag.add(2048,false);
+        check(shortDiag.report().contains("increase 0.0 MiB")&&shortDiag.report().contains("0 during run"),"end samples cannot invent in-flight peak or negative increase");
+        var failedDiag=new org.saha.ai.core.SampledProcessMemory.Samples();failedDiag.before(-1);failedDiag.add(2048,true);
+        check(failedDiag.report().contains("unavailable"),"missing baseline never produces a delta");
+        try(var probe=new org.saha.ai.core.SampledProcessMemory(()->1024L)){
+            String one=probe.finish();check(one.equals(probe.finish()),"probe close idempotent");
+            check(one.contains("baseline 1.0 MiB")&&one.contains("0.0 MiB"),"bounded probe samples even a short explicit test");
+        }
         System.out.println(testCount+" core checks passed.");
     }
 }
