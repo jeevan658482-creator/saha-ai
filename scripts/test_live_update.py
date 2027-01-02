@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==35,"old version installed"
+assert version()==36,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -124,9 +124,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=36:time.sleep(2)
-assert version()==36,"new version installed through app"
-print("Installed version 36 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=37:time.sleep(2)
+assert version()==37,"new version installed through app"
+print("Installed version 37 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -321,6 +321,17 @@ assert not any(daily_label in n.get("text","") for n in nodes())
 tap(wait_for(matches("Close","org.saha.ai")))
 print("Daily reminder persisted in app and cancel removed the entire series.",flush=True)
 
+# Timer validation and action catalogue: never launch a real timer during this live regression.
+note("timer 0 seconds",prefer_up=True)
+wait_for(lambda n:"Use a timer duration such as" in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(scroll_until(matches("Device actions","org.saha.ai"),prefer_up=True))
+wait_for(matches("Show timers","org.saha.ai"))
+tap(wait_for(matches("Set timer","org.saha.ai")))
+wait_for(lambda n:"Requests the countdown in Clock" in n.get("text","") and n.get("package")=="org.saha.ai")
+wait_for(matches("Open Clock","org.saha.ai"))
+tap(wait_for(matches("Cancel","org.saha.ai")))
+print("Explicit Clock timer entry and invalid-duration rejection verified, no real timer started.",flush=True)
+
 # Real deterministic arithmetic is a device command, not a model request.
 note("calculate 17 plus 26",prefer_up=True)
 scroll_until(lambda n:"Result: 43" in n.get("text","") and n.get("package")=="org.saha.ai")
@@ -432,4 +443,4 @@ wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
 tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
 wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Saved engine report screen honestly shows no completed run.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 35 -> 36; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary private memory search separate RAM model profile explicit private model import and exact reminder edit plus lightweight candidate guidance, offline calculator, primary candidate approval boundary model download consent, daily series cancellation and dashboard model setup")
+print("SAHA_LIVE_UPDATE_PASS version 36 -> 37; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary private memory search separate RAM model profile explicit private model import and exact reminder edit plus lightweight candidate guidance, offline calculator, primary candidate approval boundary model download consent, daily series cancellation dashboard model setup and Clock timer safety")
