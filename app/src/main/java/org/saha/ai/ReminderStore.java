@@ -29,6 +29,22 @@ final class ReminderStore {
             return new Record(id,obj.getString("message"),Instant.ofEpochMilli(obj.getLong("when")));
         }catch(Exception e){return null;}
     }
+    /** Single preference transaction replaces only the reviewed record. Caller holds the receiver lock. */
+    boolean replace(Record expected,Record replacement){
+        Record current=get(expected.id);
+        if(current==null||!current.when.equals(expected.when)||!current.message.equals(expected.message)||get(replacement.id)!=null)return false;
+        try{
+            JSONObject obj=new JSONObject();obj.put("message",replacement.message);obj.put("when",replacement.when.toEpochMilli());
+            return prefs.edit().remove(expected.id).putString(replacement.id,obj.toString()).commit();
+        }catch(Exception e){return false;}
+    }
+    /** Best-effort atomic rollback if persistence reported failure after in-memory mutation. */
+    boolean restoreOriginal(Record original,String replacementId){
+        try{
+            JSONObject obj=new JSONObject();obj.put("message",original.message);obj.put("when",original.when.toEpochMilli());
+            return prefs.edit().remove(replacementId).putString(original.id,obj.toString()).commit();
+        }catch(Exception e){return false;}
+    }
     boolean remove(String id){return prefs.edit().remove(id).commit();}
     List<Record> all(){
         List<Record> result=new ArrayList<>();

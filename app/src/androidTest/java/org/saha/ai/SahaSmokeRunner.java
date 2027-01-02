@@ -90,6 +90,28 @@ public class SahaSmokeRunner extends Instrumentation {
         check(store.get(firstRecord.id)==null&&store.get(secondRecord.id)!=null,"other same-time reminder preserved");
         check(!ReminderReceiver.cancelSelected(target,firstRecord),"already removed record not cancelled again");
         check(ReminderReceiver.cancelSelected(target,secondRecord),"cleanup second synthetic reminder");
+        String oldText="synthetic-edit-old-"+UUID.randomUUID(),newText="synthetic-edit-new-"+UUID.randomUUID();
+        Instant later=Instant.ofEpochMilli(System.currentTimeMillis()+180000);
+        check(ReminderReceiver.schedule(target,oldText,later),"editable reminder scheduled");
+        var oldRecord=store.all().stream().filter(r->r.message.equals(oldText)).findFirst().orElseThrow();
+        String otherEditText="synthetic-same-time-"+UUID.randomUUID();
+        check(ReminderReceiver.schedule(target,otherEditText,later),"second same-time reminder for edit");
+        var untouched=store.all().stream().filter(r->r.message.equals(otherEditText)).findFirst().orElseThrow();
+        check(ReminderReceiver.rescheduleSelected(target,oldRecord,oldText,later)==ReminderReceiver.EditResult.UNCHANGED,"no-op edit does not recreate alarm");
+        check(ReminderReceiver.rescheduleSelected(target,oldRecord,newText,Instant.now().minusSeconds(1))==ReminderReceiver.EditResult.UNAVAILABLE&&store.get(oldRecord.id)!=null,"invalid edit retains original");
+        Instant editedDue=Instant.ofEpochMilli(System.currentTimeMillis()+10000);
+        check(ReminderReceiver.rescheduleSelected(target,oldRecord,newText,editedDue)==ReminderReceiver.EditResult.UPDATED,"selected reminder rescheduled");
+        check(store.get(oldRecord.id)==null&&store.all().stream().filter(r->r.message.equals(newText)&&r.when.equals(editedDue)).count()==1,"replacement persisted exactly once");
+        check(ReminderReceiver.rescheduleSelected(target,oldRecord,"stale edit",later)==ReminderReceiver.EditResult.STALE,"stale selection rejected");
+        check(store.get(untouched.id)!=null&&store.get(untouched.id).when.equals(later),"other reminder with same original time unaffected");
+        check(ReminderReceiver.cancelSelected(target,untouched),"cleanup untouched test alarm");
+        new ReminderReceiver().onReceive(target,new Intent("org.saha.ai.REMINDER").setData(android.net.Uri.parse("saha-reminder://"+oldRecord.id)));
+        check(!hasNotification(nm,oldText)&&!hasNotification(nm,newText),"no premature notification after edit");
+        long editDeadline=android.os.SystemClock.elapsedRealtime()+45000;
+        while(android.os.SystemClock.elapsedRealtime()<editDeadline&&!hasNotification(nm,newText))Thread.sleep(250);
+        check(hasNotification(nm,newText)&&!hasNotification(nm,oldText),"actual updated notification delivered, old text not delivered");
+        for(StatusBarNotification n:nm.getActiveNotifications())if(newText.contentEquals(String.valueOf(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT))))nm.cancel(n.getTag(),n.getId());
+
         LocalStore memory=new LocalStore(target);
         String shoppingItem="synthetic carrot 1 kg "+UUID.randomUUID();
         check(memory.save("shopping",shoppingItem),"save synthetic shopping quantity");

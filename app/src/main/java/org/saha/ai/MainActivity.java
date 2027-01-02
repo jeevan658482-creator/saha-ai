@@ -499,26 +499,37 @@ public class MainActivity extends Activity {
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Manage reminders")
             .setPositiveButton("Add reminder",(d,w)->newReminderDialog()).setNegativeButton("Close",null);
         if(labels.length==0)builder.setMessage("No pending reminders.");
-        else builder.setItems(labels,(d,w)->new AlertDialog.Builder(this).setTitle("Cancel this reminder?")
-            .setMessage(labels[w]).setPositiveButton("Cancel reminder",(x,y)->{
-                boolean removed=ReminderReceiver.cancelSelected(this,rows.get(w));refreshSummary();
-                Toast.makeText(this,removed?"Selected reminder cancelled.":"Reminder changed or already delivered. Nothing else cancelled.",Toast.LENGTH_LONG).show();manageReminders();
-            }).setNegativeButton("Keep reminder",null).show());
+        else builder.setItems(labels,(d,w)->new AlertDialog.Builder(this).setTitle("Selected reminder")
+            .setMessage(labels[w]).setPositiveButton("Edit reminder",(x,y)->reminderForm(rows.get(w)))
+            .setNeutralButton("Cancel reminder",(x,y)->new AlertDialog.Builder(this).setTitle("Cancel this reminder?")
+                .setMessage(labels[w]).setPositiveButton("Cancel reminder",(a,b)->{
+                    boolean removed=ReminderReceiver.cancelSelected(this,rows.get(w));refreshSummary();
+                    Toast.makeText(this,removed?"Selected reminder cancelled.":"Reminder changed or already delivered. Nothing else cancelled.",Toast.LENGTH_LONG).show();manageReminders();
+                }).setNegativeButton("Keep reminder",null).show())
+            .setNegativeButton("Keep reminder",null).show());
         builder.show();
     }
-    private void newReminderDialog(){
+    private void newReminderDialog(){reminderForm(null);}
+    private void reminderForm(ReminderStore.Record selected){
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
-        EditText message=new EditText(this);message.setHint("What should I remind you about?");form.addView(message);
+        EditText message=new EditText(this);message.setHint("What should I remind you about?");if(selected!=null)message.setText(selected.message);form.addView(message);
         EditText dateTime=new EditText(this);dateTime.setSingleLine(true);dateTime.setHint("YYYY-MM-DD HH:mm");
-        dateTime.setText(java.time.LocalDateTime.now().plusMinutes(10).format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")));form.addView(dateTime);
+        dateTime.setText((selected==null?java.time.LocalDateTime.now().plusMinutes(10):java.time.LocalDateTime.ofInstant(selected.when,java.time.ZoneId.systemDefault())).format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")));form.addView(dateTime);
         TextView status=text("Time zone: "+java.time.ZoneId.systemDefault()+". Phone battery and notification permissions can delay delivery.",13,MUTED);form.addView(status);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Add a local reminder").setView(form)
-            .setPositiveButton("Set reminder",null).setNegativeButton("Cancel",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(selected==null?"Add a local reminder":"Edit local reminder").setView(form)
+            .setPositiveButton(selected==null?"Set reminder":"Save changes",null).setNegativeButton("Cancel",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
                 var request=ReminderInput.parse(message.getText().toString(),dateTime.getText().toString(),Clock.systemDefaultZone());
-                if(!ReminderReceiver.schedule(this,request.message(),request.when())){status.setText("Reminder not set. Check exact alarm and notification permissions.");return;}
-                dialog.dismiss();refreshSummary();Toast.makeText(this,"Reminder scheduled.",Toast.LENGTH_SHORT).show();manageReminders();
+                if(selected==null){
+                    if(!ReminderReceiver.schedule(this,request.message(),request.when())){status.setText("Reminder not set. Check exact alarm and notification permissions.");return;}
+                }else{
+                    var result=ReminderReceiver.rescheduleSelected(this,selected,request.message(),request.when());
+                    if(result==ReminderReceiver.EditResult.STALE){status.setText("This reminder changed or was already due. Close and reopen the list.");return;}
+                    if(result==ReminderReceiver.EditResult.UNAVAILABLE){status.setText("Update not scheduled. Original reminder kept. Check notification and exact alarm permissions.");return;}
+                    if(result==ReminderReceiver.EditResult.STORAGE_FAILURE){status.setText("Storage error. Review your reminders before retrying.");return;}
+                }
+                dialog.dismiss();refreshSummary();Toast.makeText(this,selected==null?"Reminder scheduled.":"Reminder updated.",Toast.LENGTH_SHORT).show();manageReminders();
             }catch(IllegalArgumentException ex){status.setText(ex.getMessage());}
         }));dialog.show();
     }
