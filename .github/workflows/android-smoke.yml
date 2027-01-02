@@ -72,6 +72,13 @@ jobs:
           adb shell am instrument -w -r -e mode workspace-theme org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/saha-theme.txt"
           grep -q 'SAHA_THEME_PASS' "$RUNNER_TEMP/saha-theme.txt"
           grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/saha-theme.txt"
+      - name: Verify dated note records and full-detail UI
+        run: |
+          set -euo pipefail
+          adb shell am force-stop org.saha.ai
+          adb shell am instrument -w -r -e mode dated-notes org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/saha-dated-notes.txt"
+          grep -q 'SAHA_DATED_NOTES_PASS' "$RUNNER_TEMP/saha-dated-notes.txt"
+          grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/saha-dated-notes.txt"
       - name: Capture synthetic workspace view
         run: |
           set -euo pipefail
@@ -85,6 +92,7 @@ jobs:
           path: |
             ${{ runner.temp }}/saha-smoke.txt
             ${{ runner.temp }}/saha-theme.txt
+            ${{ runner.temp }}/saha-dated-notes.txt
             ${{ runner.temp }}/saha-emulator.log
             ${{ runner.temp }}/saha-dashboard.png
           if-no-files-found: ignore

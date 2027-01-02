@@ -496,14 +496,54 @@ public class MainActivity extends Activity {
             form.dismiss();refreshChat();
         }));form.show();
     }
+    private String noteTitle(String value){
+        int newline=value.indexOf('\n');String first=(newline<0?value:value.substring(0,newline)).trim();if(first.isEmpty())first="Note";
+        return first.codePointCount(0,first.length())<=65?first:first.substring(0,first.offsetByCodePoints(0,65))+"…";
+    }
+    private String noteTime(long createdAt){
+        if(createdAt<=0)return "Time not recorded";
+        try{return java.time.Instant.ofEpochMilli(createdAt).atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));}
+        catch(RuntimeException e){return "Time not recorded";}
+    }
+    private void showNoteDetail(LocalStore.DatedNote note){
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+        content.addView(text(noteTime(note.createdAt()),13,MUTED));
+        TextView full=text(note.text(),16,INK);full.setTextIsSelectable(true);content.addView(full);
+        ScrollView scroll=new ScrollView(this);scroll.addView(content);
+        new AlertDialog.Builder(this).setTitle(noteTitle(note.text())).setView(scroll).setPositiveButton("Close",null).show();
+    }
+    private void addNoteDialog(){
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+        EditText input=new EditText(this);input.setHint("Title on the first line, then full note or list");
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMinLines(3);body.addView(input);
+        TextView status=text("Saved privately with the phone's current date and time.",13,MUTED);body.addView(status);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Add a note").setView(body).setPositiveButton("Save note",null).setNegativeButton("Cancel",null).create();
+        dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
+            String value=input.getText().toString().trim();
+            if(value.isEmpty()||value.length()>2000){status.setText("Enter a note of up to 2,000 characters.");return;}
+            if(!new LocalStore(this).save("notes",value)){status.setText("Could not save the note.");return;}
+            dialog.dismiss();refreshSummary();memoriesDialog();
+        }));dialog.show();
+    }
     private void memoriesDialog(){
         LocalStore store=new LocalStore(this);
-        String notes=String.join("\n",store.read("notes")),shopping=String.join("\n",store.read("shopping"));
+        var notes=store.datedNotes();String shopping=String.join("\n",store.read("shopping"));
         String reminders=engine.handle("read reminders");
-        TextView content=text("Notes\n"+(notes.isBlank()?"No notes":notes)+"\n\nShopping\n"+(shopping.isBlank()?"Empty list":shopping)+"\n\nReminders\n"+reminders,16,INK);
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
-        button(body,"Search private memory",this::memorySearchDialog);body.addView(content);
-        ScrollView scroll=new ScrollView(this);scroll.addView(body);
+        button(body,"Search private memory",this::memorySearchDialog);
+        button(body,"Add note",this::addNoteDialog);
+        body.addView(text("Notes",18,INK));
+        if(notes.isEmpty())body.addView(text("No notes",15,MUTED));
+        else{
+            for(int i=notes.size()-1;i>=Math.max(0,notes.size()-20);i--){
+                var note=notes.get(i);
+                button(body,noteTitle(note.text())+" • "+noteTime(note.createdAt()),()->showNoteDetail(note));
+            }
+            if(notes.size()>20)body.addView(text("Latest 20 notes shown. Manage items opens all saved notes.",13,MUTED));
+        }
+        TextView content=text("Shopping\n"+(shopping.isBlank()?"Empty list":shopping)+"\n\nReminders\n"+reminders,16,INK);
+        body.addView(content);ScrollView scroll=new ScrollView(this);scroll.addView(body);
         new AlertDialog.Builder(this).setTitle("Memories on this device").setView(scroll)
             .setNeutralButton("Transfer / backup",(d,w)->backupMenu())
             .setNegativeButton("Manage items",(d,w)->manageMemoryCategory()).setPositiveButton("Close",null).show();
@@ -584,7 +624,11 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Close",null).show();return;
         }
         String[] labels=new String[snapshot.size()];
-        for(int i=0;i<labels.length;i++)labels[i]=(i+1)+". "+snapshot.get(i);
+        java.util.List<LocalStore.DatedNote> dated=shopping?java.util.List.of():store.datedNotes();
+        for(int i=0;i<labels.length;i++){
+            String date=(!shopping&&dated.size()==snapshot.size()&&dated.get(i).text().equals(snapshot.get(i)))?noteTime(dated.get(i).createdAt()):"Time not recorded";
+            labels[i]=(i+1)+". "+(shopping?snapshot.get(i):noteTitle(snapshot.get(i))+" • "+date);
+        }
         new AlertDialog.Builder(this).setTitle(shopping?"Manage shopping list":"Manage notes")
             .setItems(labels,(d,w)->editMemoryItem(category,snapshot,w)).setNegativeButton("Close",null).show();
     }

@@ -296,6 +296,44 @@ public class SahaSmokeRunner extends Instrumentation {
             // Never execute the synthetic smoke suite on an ordinary user's physical device.
             if(!android.os.Build.FINGERPRINT.contains("generic")&&!android.os.Build.FINGERPRINT.contains("sdk_gphone"))
                 throw new IllegalStateException("This smoke runner requires an Android emulator.");
+            if("dated-notes".equals(mode)){
+                var prefs=target.getSharedPreferences("saha_private",Context.MODE_PRIVATE);
+                check(prefs.edit().putString("notes",new org.json.JSONArray(java.util.List.of("legacy synthetic note")).toString()).remove("notes_created_at_v1").commit(),"synthetic pre-metadata note seeded");
+                LocalStore notes=new LocalStore(target);
+                check(notes.datedNotes().get(0).createdAt()==0L,"legacy timestamp unknown");
+                long before=System.currentTimeMillis();
+                check(notes.save("notes","Vegetable list\nCarrot 1 kg\nPotato 1 kg"),"new multiline note saved");
+                var row=notes.datedNotes().get(1);long created=row.createdAt();
+                check(created>=before&&created<=System.currentTimeMillis(),"new note real recording time");
+                check(row.text().contains("Carrot 1 kg")&&row.text().contains("Potato 1 kg"),"full list kept");
+                check(notes.save("notes","duplicate sample")&&notes.save("notes","duplicate sample"),"duplicate texts keep separate records");
+                var reviewed=notes.read("notes");
+                check(notes.changeEntry("notes",reviewed,1,"Vegetable list\nCarrot 2 kg"),"selected note edited");
+                check(notes.datedNotes().get(1).createdAt()==created,"edit preserves recorded time");
+                check(!notes.changeEntry("notes",reviewed,1,null),"stale note snapshot rejected");
+                check(notes.changeEntry("notes",notes.read("notes"),2,null),"one duplicate removed");
+                check(notes.datedNotes().size()==3&&notes.datedNotes().get(1).createdAt()==created,"delete preserves adjacent metadata");
+                check(notes.merge(new org.saha.ai.core.MemoryTransfer.Snapshot(java.util.List.of("imported sample"),java.util.List.of())),"import merged");
+                check(notes.datedNotes().get(notes.datedNotes().size()-1).createdAt()==0L,"imported note records no invented date");
+                check(notes.datedNotes().get(1).createdAt()==created,"merge preserves known recording time");
+                target.getSharedPreferences("MainActivity",Context.MODE_PRIVATE).edit().putLong("lastUpdateCheck",System.currentTimeMillis()).commit();
+                Intent launch=new Intent(Intent.ACTION_MAIN).setClassName(target.getPackageName(),"org.saha.ai.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                first=startActivitySync(launch);waitForIdleSync();final Activity a=first;
+                click(a,"Memories");awaitActive(n->String.valueOf(n.getText()).contains("legacy synthetic note")&&String.valueOf(n.getText()).contains("Time not recorded"),"legacy unknown date shown");
+                clickActive("Vegetable list",true);
+                awaitActive(n->String.valueOf(n.getText()).contains("Carrot 2 kg"),"selected entire list visible");
+                clickActive("Close",false);
+                click(a,"Memories");clickActive("Add note",false);
+                enterActive("Creative meeting\nDiscuss logo and website");
+                clickActive("Save note",false);
+                awaitActive(n->String.valueOf(n.getText()).startsWith("Creative meeting")&&!String.valueOf(n.getText()).contains("Time not recorded"),"new note title and date visible");
+                clickActive("Creative meeting",true);
+                awaitActive(n->String.valueOf(n.getText()).contains("Discuss logo and website"),"actual note detail full contents");
+                clickActive("Close",false);
+                var last=notes.datedNotes().get(notes.datedNotes().size()-1);check(last.text().contains("Discuss logo and website")&&last.createdAt()>0,"UI saved actual content and time");
+                result.putString("stream","\nSAHA_DATED_NOTES_PASS "+checks+" checks\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
             if("workspace-theme".equals(mode)){
                 var prefs=target.getSharedPreferences("saha_ui",Context.MODE_PRIVATE);
                 check(prefs.edit().putBoolean("dark",false).commit(),"synthetic light baseline");
