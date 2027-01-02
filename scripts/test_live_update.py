@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==25,"old version installed"
+assert version()==26,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -124,9 +124,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=26:time.sleep(2)
-assert version()==26,"new version installed through app"
-print("Installed version 26 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=27:time.sleep(2)
+assert version()==27,"new version installed through app"
+print("Installed version 27 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -270,6 +270,16 @@ found=wait_for(lambda n:"Shopping: 1 kg carrot" in n.get("text","") and "Reminde
 assert "natural-command-marker" not in found.get("text","")
 tap(wait_for(matches("Close","org.saha.ai")));tap(wait_for(matches("Close","org.saha.ai")))
 print("Typed and dialog private memory search found shopping quantity and reminder only.",flush=True)
+# A model budget is a planning preference independent from the runtime and imported file.
+tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
+tap(wait_for(matches("Local engine","org.saha.ai")))
+tap(wait_for(matches("Choose model profile (RAM)","org.saha.ai")))
+wait_for(matches("Model profile and device capacity","org.saha.ai"))
+wait_for(lambda n:"English-first model evaluation" in n.get("text","") and "Suggested budget:" in n.get("text","") and "No model is bundled or downloaded" in n.get("text","") and n.get("package")=="org.saha.ai")
+# Do not select a profile on a disposable low-RAM emulator or import any model.
+tap(wait_for(matches("Close","org.saha.ai")))
+print("Capacity advisory and separate English-first profile UI verified without loading/downloading a model.",flush=True)
+
 
 tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
 wait_for(lambda n:"Device pairing • Not connected" in n.get("text","") and n.get("package")=="org.saha.ai")
@@ -337,4 +347,4 @@ wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
 tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
 wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Saved engine report screen honestly shows no completed run.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 25 -> 26; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary and private memory search")
+print("SAHA_LIVE_UPDATE_PASS version 26 -> 27; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary private memory search and separate RAM model profile")
