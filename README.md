@@ -114,3 +114,6 @@ On Android 12 or later, a Saha reminder notification offers Snooze 5 min or Snoo
 
 ### Local short-answer candidates
 The lightweight model profile identifies Qwen2.5-1.5B-Instruct Q3_K_M as a provisional desktop-tested candidate. The existing Recommended budget retains SmolLM3-3B as a trial candidate; physical Android answer quality is not yet verified. The supported Qwen3 ChatML template uses an explicit no-thinking prefix for short answers; if an unexpected unfinished leading thought block is generated, Saha reports that no usable final answer was returned. Other model templates retain prior formatting. No model is bundled, automatically installed or switched, and model answers do not execute actions.
+
+### Offline calculator
+Say or type `calculate 17 + 26`, `calculate (17 + 26) times 2`, `calculate 15% of 240`, or `calculate 15% off 240`. A bounded decimal arithmetic grammar performs basic arithmetic, parentheses and percentages without a language model or internet. Exact results are decimal; nonterminating division uses 12 decimal places and is explicitly approximate. Invalid, overly large or unsupported expressions are rejected rather than guessed.

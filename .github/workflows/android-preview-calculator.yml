@@ -1,0 +1,83 @@
+name: Offline calculator preview (debug only)
+on:
+  push:
+    branches: [work/offline-calculator]
+    paths:
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - '.github/workflows/android-preview-calculator.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Assemble app and instrumentation APK
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Start fresh API 35 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm || { echo "KVM unavailable on this runner"; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$MANAGER" ]]; then
+            MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -1)"
+          fi
+          test -x "$MANAGER" || { echo "Android SDK manager not found"; exit 1; }
+          TOOLS="$(dirname "$MANAGER")"
+          "$MANAGER" --sdk_root="$SDK" --install "system-images;android-35;google_apis;x86_64" "emulator" "platform-tools"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          printf "%s\n" "$SDK/platform-tools" "$SDK/emulator" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/saha-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | "$TOOLS/avdmanager" create avd --force --name saha-smoke --package "system-images;android-35;google_apis;x86_64"
+          nohup "$SDK/emulator/emulator" -avd saha-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/saha-emulator.log" 2>&1 &
+          timeout 360 adb wait-for-device
+          timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 3; done'
+          adb shell input keyevent 82
+      - name: Install and run synthetic smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          # Disposable emulator only: exercise the actual alarm/notification entry point.
+          adb shell pm grant org.saha.ai android.permission.POST_NOTIFICATIONS
+          adb shell pm grant org.saha.ai android.permission.RECORD_AUDIO
+          adb shell appops set org.saha.ai SYSTEM_ALERT_WINDOW allow
+          adb shell appops set org.saha.ai SCHEDULE_EXACT_ALARM allow
+          adb shell svc power stayon true
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell am instrument -w -r org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/saha-smoke.txt"
+          grep -q 'SAHA_SMOKE_PASS' "$RUNNER_TEMP/saha-smoke.txt"
+          grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/saha-smoke.txt"
+      - name: Capture synthetic workspace view
+        run: |
+          set -euo pipefail
+          adb shell am start -W -n org.saha.ai/.MainActivity
+          adb exec-out screencap -p > "$RUNNER_TEMP/saha-dashboard.png"
+          test -s "$RUNNER_TEMP/saha-dashboard.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Saha-AI-calculator-preview-logs
+          path: |
+            ${{ runner.temp }}/saha-smoke.txt
+            ${{ runner.temp }}/saha-emulator.log
+            ${{ runner.temp }}/saha-dashboard.png
+          if-no-files-found: ignore
+          retention-days: 7

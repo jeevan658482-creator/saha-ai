@@ -8,7 +8,7 @@ public final class DirectCommand {
     private DirectCommand(){}
     private static final int I=Pattern.CASE_INSENSITIVE;
     private static final Pattern POLITE=Pattern.compile("^(?:please\\s+|(?:can|could|would) you\\s+(?:please\\s+)?)",I);
-    private static final Pattern SUPPORTED=Pattern.compile("^(?:open|launch|start app|note|take a note|take note|remember that|remind me|add|shopping|read|show|cancel reminder|alarm|set alarm|calendar|draft|search|dial|ask local|ask ai)(?:\\s|:|$)",I);
+    private static final Pattern SUPPORTED=Pattern.compile("^(?:calculate|open|launch|start app|note|take a note|take note|remember that|remind me|add|shopping|read|show|cancel reminder|alarm|set alarm|calendar|draft|search|dial|ask local|ask ai)(?:\\s|:|$)",I);
     private static final Pattern NOTE=Pattern.compile("^(?:take (?:a )?note|remember that)\\s*[:]?\\s+(.+)$",I);
     private static final Pattern SHOPPING=Pattern.compile("^add (.+?) to (?:my |the )?shopping list$",I);
     private static final String TIME="(?:\\d{1,2}:\\d{2}(?:\\s*(?:am|pm))?|\\d{1,2}\\s*(?:am|pm))";

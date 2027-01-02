@@ -74,6 +74,21 @@ class CoreTest {
             check(org.saha.ai.core.DirectCommand.normalize(unsupported).equals(unsupported),"unsupported or non-imperative remains inert");
         check(org.saha.ai.core.DirectCommand.normalize("note please open Calendar").equals("note please open Calendar"),"note contents never recursively executed");
         check(org.saha.ai.core.DirectCommand.normalize("please ask local What is gravity?").equals("ask local What is gravity?"),"explicit local query remains explicit");
+        check(org.saha.ai.core.DirectCommand.normalize("Could you calculate 17 + 26?").equals("calculate 17 + 26?"),"polite calculation remains explicit");
+        check(org.saha.ai.core.OfflineCalculator.command("calculate 17 + 26").equals("Result: 43"),"exact addition");
+        check(org.saha.ai.core.OfflineCalculator.command("calculate 3*45+2*20").equals("Result: 175"),"precedence and quantity total");
+        check(org.saha.ai.core.OfflineCalculator.command("calculate (17 + 26) times 2").equals("Result: 86"),"parentheses and spoken alias");
+        check(org.saha.ai.core.OfflineCalculator.command("calculate 0.1 + 0.2").equals("Result: 0.3"),"decimal not binary error");
+        check(org.saha.ai.core.OfflineCalculator.command("what is 15% off 240?").equals("Result: 204"),"discount calculated offline");
+        check(org.saha.ai.core.OfflineCalculator.command("calculate 15 percent of 240").equals("Result: 36"),"percentage of amount");
+        check(org.saha.ai.core.OfflineCalculator.command("calculate 1/3").equals("Approximate result: 0.333333333333"),"nonterminating division marked approximate");
+        check(org.saha.ai.core.OfflineCalculator.command("calculate 1/0").contains("divide by zero"),"zero denominator rejected");
+        check(org.saha.ai.core.OfflineCalculator.command("calculate -2 * (3+4)").equals("Result: -14"),"signed numbers");
+        check(org.saha.ai.core.OfflineCalculator.command("calculate 150% off 240").contains("cannot exceed"),"invalid discount rejected");
+        for(String invalid:List.of("calculate 2+","calculate (2+3","calculate 2^9","calculate 999999999999*999999999999","calculate open Calendar"))
+            check(org.saha.ai.core.OfflineCalculator.command(invalid).contains("Try calculate"),"invalid or oversized expression rejected");
+        check(org.saha.ai.core.OfflineCalculator.command("what is gravity?")==null,"ordinary questions not hijacked");
+        check(org.saha.ai.core.OfflineCalculator.command("note calculate 2+2")==null,"saved note text remains inert");
         Map<String,List<String>> items=new HashMap<>();
         List<Instant> times=new ArrayList<>();
         CommandEngine.Store store=new CommandEngine.Store(){
