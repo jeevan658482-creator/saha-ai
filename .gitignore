@@ -10,3 +10,9 @@ local.properties
 !.env.example
 *.class
 .idea/
+
+# Authenticated web development data; never commit account databases.
+saha-web-data/
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite
