@@ -11,6 +11,7 @@ public class ReminderReceiver extends BroadcastReceiver {
     static final String CHANNEL = "saha_reminders";
     private static final Object LOCK=new Object();
     private static final String ACTION = "org.saha.ai.REMINDER";
+    private static final String SNOOZE = "org.saha.ai.SNOOZE_REMINDER";
     static void ensureChannel(Context c) {
         c.getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL, "Saha reminders", NotificationManager.IMPORTANCE_HIGH));
@@ -122,13 +123,64 @@ public class ReminderReceiver extends BroadcastReceiver {
         NotificationManager nm=context.getSystemService(NotificationManager.class);
         ensureChannel(context);
         if(!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)return;
-        Notification n=new Notification.Builder(context,CHANNEL)
+        Notification.Builder builder=new Notification.Builder(context,CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(missed?"Missed Saha reminder":"Saha reminder")
             .setContentText(record.message).setStyle(new Notification.BigTextStyle().bigText(record.message)).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setAutoCancel(true).build();
-        nm.notify(record.id,1,n);
+            .setAutoCancel(true);
+        // On Android 12+ the notification action requires an unlocked device.
+        if(Build.VERSION.SDK_INT>=31){
+            for(int minutes:new int[]{5,10}){
+                Intent action=new Intent(context,ReminderReceiver.class).setAction(SNOOZE)
+                    .setData(Uri.parse("saha-snooze://"+record.id+"/"+minutes));
+                PendingIntent pi=PendingIntent.getBroadcast(context,0,action,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+                builder.addAction(new Notification.Action.Builder(0,"Snooze "+minutes+" min",pi)
+                    .setAuthenticationRequired(true).build());
+            }
+        }
+        nm.notify(record.id,1,builder.build());
         store.remove(record.id);
+    }
+    /** Only a still-active, private Saha reminder notification can be snoozed.
+     * No message is carried in the action intent; use the app's own notification.
+     * Reusing an old action while a replacement is pending cannot create a second reminder.
+     */
+    private static void snooze(Context context,Uri data){
+        if(Build.VERSION.SDK_INT<31 || data==null || !"saha-snooze".equals(data.getScheme()))return;
+        if(context.getSystemService(KeyguardManager.class).isDeviceLocked())return;
+        String id=data.getHost(),path=data.getPath();
+        if(id==null || !("/5".equals(path)||"/10".equals(path)))return;
+        try{if(!UUID.fromString(id).toString().equals(id))return;}catch(IllegalArgumentException e){return;}
+        NotificationManager nm=context.getSystemService(NotificationManager.class);
+        String message=null;
+        for(android.service.notification.StatusBarNotification active:nm.getActiveNotifications()){
+            if(!id.equals(active.getTag())||active.getId()!=1||!context.getPackageName().equals(active.getPackageName()))continue;
+            Notification n=active.getNotification();
+            if(!CHANNEL.equals(n.getChannelId()))continue;
+            CharSequence full=n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
+            if(full!=null)message=full.toString();
+            break;
+        }
+        if(message==null||message.trim().isEmpty()||message.length()>2000)return;
+        ReminderStore store=new ReminderStore(context);
+        if(store.get(id)!=null)return; // Delivery has not committed; never duplicate it.
+        String nextId=UUID.nameUUIDFromBytes(("saha-snooze-v1:"+id).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        ReminderStore.Record existing=store.get(nextId);
+        if(existing!=null){
+            if(existing.message.equals(message))nm.cancel(id,1);
+            return;
+        }
+        Instant due=Instant.ofEpochMilli(System.currentTimeMillis()+("/5".equals(path)?300_000L:600_000L));
+        ReminderStore.Record replacement=new ReminderStore.Record(nextId,message,due);
+        if(!scheduleExisting(context,replacement)){
+            android.widget.Toast.makeText(context,"Could not snooze. Original reminder kept.",android.widget.Toast.LENGTH_LONG).show();return;
+        }
+        if(!store.put(replacement)){
+            store.remove(nextId);cancelAlarm(context,nextId);
+            android.widget.Toast.makeText(context,"Could not save snooze. Original reminder kept.",android.widget.Toast.LENGTH_LONG).show();return;
+        }
+        nm.cancel(id,1);
+        android.widget.Toast.makeText(context,"Snoozed for "+("/5".equals(path)?"5":"10")+" minutes.",android.widget.Toast.LENGTH_SHORT).show();
     }
     @Override public void onReceive(Context context,Intent intent) {
         synchronized(LOCK){
@@ -137,6 +189,7 @@ public class ReminderReceiver extends BroadcastReceiver {
                 ||AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(action)){
             restore(context);return;
         }
+        if(SNOOZE.equals(action)){snooze(context,intent.getData());return;}
         if(!ACTION.equals(action)||intent.getData()==null)return;
         ReminderStore store=new ReminderStore(context);
         ReminderStore.Record record=store.get(intent.getData().getHost());
