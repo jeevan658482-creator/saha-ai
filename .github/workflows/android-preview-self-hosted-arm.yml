@@ -1,0 +1,53 @@
+name: Independent ARM64 local build (debug only)
+on:
+  push:
+    branches: [work/self-hosted-build]
+    paths:
+      - '.github/workflows/android-preview-self-hosted-arm.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arm-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Prepare pinned Android NDK
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$MANAGER" ]]; then MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -1)"; fi
+          test -x "$MANAGER"
+          "$MANAGER" --sdk_root="$SDK" --install "ndk;27.3.13750724"
+      - name: Build independent default ARM64 package
+        run: bash scripts/build-local-android.sh
+      - name: Verify local package, own signature and ARM64 native library
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          TOOLS="$(find "$SDK/build-tools" -type f -name apksigner -print | sort -V | tail -1 | xargs dirname)"
+          APK=build/local-android/Saha-AI-local-debug.apk
+          "$TOOLS/apksigner" verify --print-certs "$APK"
+          "$TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/local-badging.txt"
+          grep -q "package: name='org.saha.ai.local' versionCode='38' versionName='0.9.27'" "$RUNNER_TEMP/local-badging.txt"
+          python3 - <<'PY'
+          import zipfile, struct
+          with zipfile.ZipFile("build/local-android/Saha-AI-local-debug.apk") as z:
+              name = "lib/arm64-v8a/libsaha_llama_trial.so"
+              elf = z.read(name)
+              assert elf[:4] == b"\x7fELF" and elf[4:6] == b"\x02\x01"
+              assert struct.unpack_from("<H", elf, 18)[0] == 183
+              assert not any(p.startswith("lib/x86_64/") for p in z.namelist())
+              assert "assets/LLAMA_CPP_LICENSE.txt" in z.namelist()
+              assert not any(p.lower().endswith((".gguf", ".litertlm")) for p in z.namelist())
+          print("SAHA_LOCAL_ARM64_PASS package/signature/library/license/no weights")
+          PY
