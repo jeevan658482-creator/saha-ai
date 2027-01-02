@@ -373,6 +373,16 @@ public class SahaSmokeRunner extends Instrumentation {
                     check(awaitActive(n->String.valueOf(n.getText()).contains("SHA-256: "+fingerprint)&&String.valueOf(n.getText()).contains("Unrecognized checksum"),"synthetic imported file fingerprint")!=null,"actual private bytes fingerprinted and unknown label honest");
                     clickActive("Close",false);
                     check(!new ConnectionSettings(target).isEnabled(),"inspection did not enable HTTPS");
+                    click(screen,"Connections");
+                    clickActive("Local engine",false);
+                    clickActive("Manage llama.cpp model",false);
+                    clickActive("Manage imported model",false);
+                    clickActive("Run local question",false);
+                    enterActive("Synthetic diagnostic question");
+                    clickActive("Run",false);
+                    check(awaitActive(n->String.valueOf(n.getText()).contains("Total cold trial time:")&&String.valueOf(n.getText()).contains("Sampled app process PSS:"),"actual local diagnostic result")!=null,"real JNI trial produced local timing and sampled process PSS");
+                    clickActive("Close",false);
+                    check(!new ConnectionSettings(target).isEnabled(),"diagnostic did not enable HTTPS");
 
                 }
                 result.putString("stream","\nSAHA_LLAMA_FIXTURE_PASS "+checks+" checks; untrained fixture only\n");

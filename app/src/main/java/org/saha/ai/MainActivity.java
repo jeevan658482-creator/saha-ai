@@ -1171,10 +1171,15 @@ public class MainActivity extends Activity {
         },()->{});
         if(localTask==null)Toast.makeText(this,"Another local task is in progress.",Toast.LENGTH_SHORT).show();
     }
+    private static long processPssKiB(){
+        android.os.Debug.MemoryInfo info=new android.os.Debug.MemoryInfo();
+        android.os.Debug.getMemoryInfo(info);
+        return info.getTotalPss();
+    }
     private void localQuestionDialog(boolean liteRt){
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
         EditText prompt=new EditText(this);prompt.setHint("Synthetic question, e.g. 17 + 26?");form.addView(prompt);
-        TextView response=new TextView(this);response.setText("Local trial only. No tools or automatic actions.");form.addView(response);
+        TextView response=new TextView(this);response.setText("Local trial only. No tools or automatic actions. Measures app-process memory and cold trial time locally.");form.addView(response);
         ScrollView scroll=new ScrollView(this);scroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Run local "+(liteRt?"LiteRT-LM":"llama.cpp"))
             .setView(scroll).setPositiveButton("Run",null)
@@ -1187,9 +1192,10 @@ public class MainActivity extends Activity {
             localTask=LocalJobs.submit(localTrialWorker,this,()->{
                 String result;
                 long started=SystemClock.elapsedRealtime();
-                try{
+                try(org.saha.ai.core.SampledProcessMemory memory=new org.saha.ai.core.SampledProcessMemory(MainActivity::processPssKiB)){
+                    started=SystemClock.elapsedRealtime();
                     result=LocalInference.run(this,liteRt,modelDirectory(liteRt),importedModel(liteRt),input);
-                    result+="\n\nTotal cold trial time: "+String.format(java.util.Locale.ROOT,"%.1f",(SystemClock.elapsedRealtime()-started)/1000.0)+" s";
+                    result+="\n\nTotal cold trial time: "+String.format(java.util.Locale.ROOT,"%.1f",(SystemClock.elapsedRealtime()-started)/1000.0)+" s\n"+memory.finish();
                 }
                 catch(LocalInference.MemoryRefusal refusal){result=refusal.getMessage();}
                 catch(Exception|LinkageError e){result="Local trial failed or was cancelled. No remote provider was contacted.";}
@@ -1248,15 +1254,20 @@ public class MainActivity extends Activity {
                         LocalInference.requireCapacity(this,model);
                         String fingerprint=EngineBenchmark.fingerprint(model,stop::get);
                         java.util.concurrent.atomic.AtomicReference<String> memoryRefusal=new java.util.concurrent.atomic.AtomicReference<>();
-                        var results=EngineBenchmark.run(q->{
+                        java.util.List<org.saha.ai.core.EngineBenchmark.Result> results;
+                        String memoryReport;
+                        try(org.saha.ai.core.SampledProcessMemory memory=new org.saha.ai.core.SampledProcessMemory(MainActivity::processPssKiB)){
+                        results=EngineBenchmark.run(q->{
                             try{return LocalInference.run(this,liteRt,modelDirectory(liteRt),model,q);}
                             catch(LocalInference.MemoryRefusal refusal){memoryRefusal.set(refusal.getMessage());throw refusal;}
                         },SystemClock::elapsedRealtime,()->stop.get()||memoryRefusal.get()!=null);
+                        memoryReport=memory.finish();
+                        }
                         if(memoryRefusal.get()!=null){
                             String message=memoryRefusal.get()+" Benchmark stopped; previous report unchanged.";
                             runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(message);});return;
                         }
-                        String report="Timestamp: "+java.time.Instant.now()+"; "+(liteRt?"LiteRT-LM":"llama.cpp")+"\nDevice: "+Build.MANUFACTURER+" "+Build.MODEL+"; Android "+Build.VERSION.RELEASE+"; model file: "+bytes+" bytes.\nModel SHA-256: "+fingerprint+"\n"+EngineBenchmark.report(results);
+                        String report="Timestamp: "+java.time.Instant.now()+"; "+(liteRt?"LiteRT-LM":"llama.cpp")+"\nDevice: "+Build.MANUFACTURER+" "+Build.MODEL+"; Android "+Build.VERSION.RELEASE+"; model file: "+bytes+" bytes.\nModel SHA-256: "+fingerprint+"\n"+EngineBenchmark.report(results)+"\n"+memoryReport;
                         boolean completed=!stop.get()&&results.size()==EngineBenchmark.prompts().size();
                         boolean saved=benchmarkReports().saveCompleted(liteRt,report,completed);
                         String result=(completed?(saved?"Report saved locally.\n":"Report could not be saved.\n"):"Partial run not saved.\n")+report;
