@@ -2,12 +2,13 @@ name: Web account foundation tests
 on:
   workflow_dispatch:
   push:
-    branches: [main, work/web-account-foundation, work/web-local-ai, work/web-privacy-controls]
+    branches: [main, work/web-account-foundation, work/web-local-ai, work/web-privacy-controls, work/web-apk-link]
     paths:
       - 'server/web-account.mjs'
       - 'server/web-local-provider.mjs'
       - 'server/web-test/**'
       - 'web/account*'
+      - 'web/app.js'
       - 'web/styles.css'
       - '.github/workflows/web-account-test.yml'
 permissions:
