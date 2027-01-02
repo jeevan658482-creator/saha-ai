@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==31,"old version installed"
+assert version()==35,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -124,9 +124,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=32:time.sleep(2)
-assert version()==32,"new version installed through app"
-print("Installed version 32 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=36:time.sleep(2)
+assert version()==36,"new version installed through app"
+print("Installed version 36 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -299,17 +299,61 @@ wait_for(lambda n:"Shopping list (saved at scheduling time):" in n.get("text",""
 tap(wait_for(matches("Close","org.saha.ai")))
 print("Edited selected reminder time and text in app; unrelated shopping reminder retained.",flush=True)
 
+# Daily recurrence is a distinct explicit command and cancellable series.
+clock_text=adb("shell","date","+%H:%M").strip()
+hour,minute=map(int,clock_text.split(":"))
+daily_time=f"{(hour+6)%24:02d}:{minute:02d}"
+daily_label="synthetic daily routine"
+note("remind me daily at "+daily_time+" to "+daily_label,prefer_up=True)
+wait_for(lambda n:"Daily reminder set at "+daily_time in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(scroll_until(matches("Memories","org.saha.ai"),prefer_up=True))
+tap(wait_for(matches("Manage items","org.saha.ai")))
+tap(wait_for(matches("Reminders","org.saha.ai")))
+wait_for(matches("Manage reminders","org.saha.ai"))
+daily_row=wait_for(lambda n:daily_label in n.get("text","") and "Daily "+daily_time in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(daily_row)
+wait_for(matches("Selected reminder","org.saha.ai"))
+tap(wait_for(matches("Cancel reminder","org.saha.ai")))
+wait_for(matches("Cancel this reminder?","org.saha.ai"))
+tap(wait_for(matches("Cancel reminder","org.saha.ai")))
+wait_for(matches("Manage reminders","org.saha.ai"))
+assert not any(daily_label in n.get("text","") for n in nodes())
+tap(wait_for(matches("Close","org.saha.ai")))
+print("Daily reminder persisted in app and cancel removed the entire series.",flush=True)
+
+# Real deterministic arithmetic is a device command, not a model request.
+note("calculate 17 plus 26",prefer_up=True)
+wait_for(lambda n:"Result: 43" in n.get("text","") and n.get("package")=="org.saha.ai")
+note("calculate 1 divided by 3",prefer_up=True)
+wait_for(lambda n:"Approximate result: 0.333333333333" in n.get("text","") and n.get("package")=="org.saha.ai")
+print("Offline calculator returned exact and clearly approximate answers in the actual app.",flush=True)
+
 # A model budget is a planning preference independent from the runtime and imported file.
 tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
 tap(wait_for(matches("Local engine","org.saha.ai")))
 tap(wait_for(matches("Choose model profile (RAM)","org.saha.ai")))
 wait_for(matches("Model profile and device capacity","org.saha.ai"))
-wait_for(lambda n:"English-first model evaluation" in n.get("text","") and "Suggested budget:" in n.get("text","") and "No model is bundled or downloaded" in n.get("text","") and n.get("package")=="org.saha.ai")
+wait_for(lambda n:"English-first model evaluation" in n.get("text","") and "Suggested budget:" in n.get("text","") and "No model is bundled; download requires confirmation" in n.get("text","") and n.get("package")=="org.saha.ai")
+wait_for(lambda n:"Primary default candidate: Qwen2.5" in n.get("text","") and "pending owner approval and phone testing" in n.get("text","") and "not activated" in n.get("text","") and n.get("package")=="org.saha.ai")
+print("Owner approval boundary for primary default candidate verified.",flush=True)
 scroll_until(lambda n:"Qwen2.5-1.5B-Instruct Q3_K_M" in n.get("text","") and "Android unverified" in n.get("text","") and "0.92 GB file" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Lightweight candidate guidance reflects measured file; no model auto-loaded.",flush=True)
 # Do not select a profile on a disposable low-RAM emulator or import any model.
 tap(wait_for(matches("Close","org.saha.ai")))
 print("Capacity advisory and separate English-first profile UI verified without loading/downloading a model.",flush=True)
+# Direct dashboard model setup exposes actual device capacity before catalogue consent.
+tap(scroll_until(matches("Local model setup","org.saha.ai"),prefer_up=True))
+wait_for(matches("Local model setup","org.saha.ai"))
+wait_for(lambda n:"Selected engine:" in n.get("text","") and "Available RAM:" in n.get("text","") and "Private storage free:" in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(wait_for(matches("Get recommended model","org.saha.ai")))
+wait_for(matches("Download local model","org.saha.ai"))
+wait_for(lambda n:"Qwen2.5-1.5B-Instruct Q3_K_M (recommended)" in n.get("text","") and n.get("checked")=="true" and n.get("package")=="org.saha.ai")
+wait_for(lambda n:"Allow metered/mobile data" in n.get("text","") and n.get("checked")=="false" and n.get("package")=="org.saha.ai")
+tap(wait_for(matches("Review download","org.saha.ai")))
+wait_for(matches("Confirm model download","org.saha.ai"))
+wait_for(lambda n:"Unmetered only" in n.get("text","") and "0.92 GB" in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(wait_for(matches("Cancel","org.saha.ai")))
+print("Preselected Qwen2.5 and explicit unmetered confirmation verified; cancelled without downloading.",flush=True)
 # Verify the changed import entry stays explicit, with no bundled model.
 tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
 tap(wait_for(matches("Local engine","org.saha.ai")))
@@ -388,4 +432,4 @@ wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
 tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
 wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Saved engine report screen honestly shows no completed run.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 31 -> 32; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary private memory search separate RAM model profile explicit private model import and exact reminder edit plus lightweight candidate guidance")
+print("SAHA_LIVE_UPDATE_PASS version 35 -> 36; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary private memory search separate RAM model profile explicit private model import and exact reminder edit plus lightweight candidate guidance, offline calculator, primary candidate approval boundary model download consent, daily series cancellation and dashboard model setup")
