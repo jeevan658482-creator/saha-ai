@@ -224,6 +224,25 @@ class CoreTest {
         check(org.saha.ai.core.LocalEngineCandidate.preferred("unknown")==org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP,"invalid stored trial preference safe");
         check(org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP.displayLabel().contains("Recommended"),"recommendation visible");
         check(!org.saha.ai.core.LocalEngineCandidate.MLC_LLM.recommended(),"alternatives remain available");
+        var light=org.saha.ai.core.LocalModelProfile.LIGHTWEIGHT;
+        var balanced=org.saha.ai.core.LocalModelProfile.RECOMMENDED;
+        var advancedModel=org.saha.ai.core.LocalModelProfile.ADVANCED;
+        long gb=org.saha.ai.core.LocalModelProfile.GB;
+        var lowCap=new org.saha.ai.core.LocalModelProfile.Capacity(4*gb,3*gb,gb/2,2*gb,false,true);
+        check(lowCap.suggest()==light&&lowCap.fits(light)&&!lowCap.fits(balanced),"light profile fits only with system headroom");
+        var midCap=new org.saha.ai.core.LocalModelProfile.Capacity(8*gb,5*gb,gb/2,4*gb,false,true);
+        check(midCap.suggest()==balanced&&midCap.fits(balanced)&&!midCap.fits(advancedModel),"balanced desired profile");
+        var highCap=new org.saha.ai.core.LocalModelProfile.Capacity(12*gb,10*gb,gb,10*gb,false,true);
+        check(highCap.fits(advancedModel)&&highCap.suggest()==balanced,"advanced optional not default");
+        check(advancedModel.planningOnly()&&!balanced.planningOnly(),"larger-file runtime limitation disclosed");
+        check(new org.saha.ai.core.LocalModelProfile.Capacity(8*gb,5*gb,gb,gb,false,true).suggest()==null,"storage headroom enforced");
+        check(new org.saha.ai.core.LocalModelProfile.Capacity(8*gb,5*gb,gb,8*gb,true,true).suggest()==null,"Android low memory denies fit");
+        check(new org.saha.ai.core.LocalModelProfile.Capacity(8*gb,5*gb,gb,8*gb,false,false).suggest()==null,"64 bit local runtime required");
+        check(new org.saha.ai.core.LocalModelProfile.Capacity(8*gb,9*gb,gb,8*gb,false,true).suggest()==null,"invalid memory metrics not trusted");
+        check(new org.saha.ai.core.LocalModelProfile.Capacity(8*gb,5*gb,2*gb,8*gb,false,true).suggest()==light,"Android threshold larger than minimum reserve respected");
+        check(org.saha.ai.core.LocalModelProfile.fromSaved("RECOMMENDED")==balanced&&org.saha.ai.core.LocalModelProfile.fromSaved("bad")==null,"profile selection validates saved value");
+        check(balanced.estimatedFileBytes()<org.saha.ai.core.LocalModelImport.MAX_BYTES&&advancedModel.estimatedFileBytes()>org.saha.ai.core.LocalModelImport.MAX_BYTES,"supported trial file limit separate from RAM targets");
+
         try{
             java.io.File dir=java.nio.file.Files.createTempDirectory("saha-model-import-test").toFile();
             java.io.File saved=new java.io.File(dir,"chosen-model.gguf");
