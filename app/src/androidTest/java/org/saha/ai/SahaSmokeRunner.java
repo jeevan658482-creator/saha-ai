@@ -493,9 +493,10 @@ public class SahaSmokeRunner extends Instrumentation {
             check(awaitActive(n->String.valueOf(n.getText()).contains("Primary default candidate: Qwen2.5")&&String.valueOf(n.getText()).contains("not activated"),"provisional primary candidate guidance")!=null,"candidate approval boundary shown");
             clickActive("Close",false);
             waitForIdleSync();
-            click(b,"Connections");
-            clickActive("Local engine",false);
-            clickActive("Download model (recommended)",false);
+            click(b,"Local model setup");
+            awaitActive(n->"Local model setup".equals(String.valueOf(n.getText())),"local model setup dialog");
+            check(awaitActive(n->String.valueOf(n.getText()).contains("Selected engine:")&&String.valueOf(n.getText()).contains("Available RAM:")&&String.valueOf(n.getText()).contains("Private storage free:"),"local setup device status")!=null,"direct setup shows capacity and engine");
+            clickActive("Get recommended model",false);
             awaitActive(n->"Download local model".equals(String.valueOf(n.getText())),"model download catalogue");
             check(awaitActive(n->String.valueOf(n.getText()).contains("Qwen2.5-1.5B-Instruct Q3_K_M (recommended)")&&n.isChecked(),"preselected Qwen model")!=null,"Qwen preselected");
             check(awaitActive(n->String.valueOf(n.getText()).contains("Allow metered/mobile data")&&!n.isChecked(),"metered opt-in off")!=null,"metered opt-in off");

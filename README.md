@@ -127,3 +127,5 @@ Connections → Local engine → Download model (recommended) lists three pinned
 ### Daily reminders
 
 Say `remind me daily at 7:30 am to study` or choose **Repeat daily at this time** when adding/editing a reminder. The next single occurrence is persisted in the time zone shown at scheduling. Days when the chosen wall-clock time is ambiguous or nonexistent are skipped. A missed daily reminder produces at most one missed notification, then advances to the next future occurrence; snooze is independent of the next daily occurrence. Cancel the series in Manage reminders. Delivery still depends on Android permissions, battery policies and device reliability; no network required. Recurring shopping-list snapshots are not supported.
+
+The dashboard's **Local model setup** button opens model recommendations, available device RAM/storage and current engine status directly. Getting a recommended model still requires explicit review and confirmation. Imported model management and manual imports remain available, with no automatic engine selection or load. Model guidance gives sampled development CPU memory, not Android measurements.

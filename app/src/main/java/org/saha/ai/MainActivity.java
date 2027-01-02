@@ -81,6 +81,8 @@ public class MainActivity extends Activity {
         connectionStatus=text("",14,MUTED);workspace.addView(connectionStatus);
         workspaceSummary=text("",14,INK);workspace.addView(workspaceSummary);
         refreshConnectionStatus();refreshSummary();
+        Button modelQuick=new Button(this);modelQuick.setText("Local model setup");styleButton(modelQuick,false);
+        modelQuick.setOnClickListener(v->localModelSetupDialog());workspace.addView(modelQuick);
         LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);
         navButton(nav,"Recent chats",this::recentChats);navButton(nav,"New chat",this::newChat);workspace.addView(nav);
         LinearLayout tools=new LinearLayout(this);tools.setOrientation(LinearLayout.HORIZONTAL);
@@ -365,8 +367,8 @@ public class MainActivity extends Activity {
         boolean liteRt=candidate==LocalEngineCandidate.LITERT_LM;
         if(!trialAvailable(liteRt)){result.setText(candidate.displayLabel()+" runtime is not available in this APK. No remote provider was contacted.");return;}
         if(!importedModel(liteRt).isFile()){
-            result.setText("Choose a compatible model file in Connections before running local AI. No model was downloaded.");
-            localTrialDialog(liteRt);return;
+            result.setText("Choose a compatible local model before running local AI. No model was downloaded or sent.");
+            if(liteRt)localTrialDialog(true);else localModelSetupDialog();return;
         }
         String question=input.getText().toString().trim();
         if(question.isEmpty()||question.length()>2000){result.setText("Enter a question of up to 2,000 characters.");return;}
@@ -938,15 +940,32 @@ public class MainActivity extends Activity {
                 &&(metered||caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED));
         }catch(RuntimeException ex){return false;}
     }
+    private void localModelSetupDialog(){
+        File model=importedModel(false);
+        var capacity=modelCapacity();
+        var saved=new LocalEnginePreferences(this).selected();
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(12),dp(8),dp(12),dp(8));
+        body.addView(text("Local AI runs on your device after you choose a compatible model and explicitly Ask local.",15,INK));
+        body.addView(text("Selected engine: "+saved.displayLabel()+"\nllama.cpp: "+localModelStatus(false)+
+            "\nAvailable RAM: "+capacityGb(capacity.availableRam())+"\nPrivate storage free: "+capacityGb(capacity.freeStorage())+
+            "\n"+LocalModelProfile.primaryDefaultCandidate()+"\nDesktop screening does not establish phone speed or accuracy.",14,INK));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Local model setup").setView(body).setPositiveButton("Close",null).create();
+        button(body,model.isFile()?"Download a different GGUF model":"Get recommended model",()->{dialog.dismiss();modelDownloadDialog();});
+        button(body,"Import or manage GGUF model",()->{dialog.dismiss();localTrialDialog(false);});
+        button(body,"Model profile and device capacity",()->{dialog.dismiss();modelProfileDialog();});
+        button(body,"Choose local engine",()->{dialog.dismiss();localEngineDialog();});
+        dialog.show();
+    }
     private void modelDownloadDialog(){
         ModelDownload.Model[] models=ModelDownload.Model.values();
         int[] selected={0};
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(12),dp(8),dp(12),dp(8));
-        body.addView(text("Choose a model from Hugging Face. Qwen2.5 is preselected based on desktop tests; phone performance is not yet verified. No download starts until you confirm.",14,INK));
+        var capacity=modelCapacity();
+        body.addView(text("Choose a model from Hugging Face. Qwen2.5 is preselected based on desktop tests; phone performance is not yet verified. No download starts until you confirm.\nAvailable RAM: "+capacityGb(capacity.availableRam())+" • Free storage: "+capacityGb(capacity.freeStorage()),14,INK));
         RadioGroup choices=new RadioGroup(this);
         for(int i=0;i<models.length;i++){
-            RadioButton option=new RadioButton(this);option.setId(i+1);option.setText(models[i].description());choices.addView(option);
+            RadioButton option=new RadioButton(this);option.setId(i+1);option.setText(models[i].description()+"\n"+models[i].guidance());choices.addView(option);
         }
         choices.check(1);choices.setOnCheckedChangeListener((g,id)->{if(id>0&&id<=models.length)selected[0]=id-1;});
         body.addView(choices);
@@ -960,7 +979,7 @@ public class MainActivity extends Activity {
         boolean replacing=importedModel(false).isFile();
         new AlertDialog.Builder(this).setTitle("Confirm model download")
             .setMessage(model.description()+"\nSource: Hugging Face (pinned version).\nNetwork: "+(metered?"Metered data allowed":"Unmetered only")+
-                "\nStorage: "+modelSize(model.bytes+LocalModelImport.RESERVE_BYTES)+" free required."+ 
+                "\nStorage: "+modelSize(model.bytes+LocalModelImport.RESERVE_BYTES)+" free required. Current free: "+modelSize(getNoBackupFilesDir().getUsableSpace())+"."+ 
                 (replacing?"\nYour current private model will be replaced only after the entire new file is verified.":"")+
                 "\nNo engine or provider setting changes. You can remove the private copy later.")
             .setPositiveButton("Download",(d,w)->startModelDownload(model,metered))

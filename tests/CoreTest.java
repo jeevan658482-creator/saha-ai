@@ -328,6 +328,7 @@ class CoreTest {
             try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(fresh),dir,7,hash,()->reserve+32,downloadCancelled::get,n->downloadCancelled.set(true));throw new AssertionError("cancelled download committed");}catch(java.io.IOException expected){check(true,"cancel before commit rejected");}
             check(Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),fresh),"failed downloads preserve previous verified model");
             check(org.saha.ai.core.ModelDownload.Model.values()[0]==org.saha.ai.core.ModelDownload.Model.QWEN25,"Qwen preselected catalogue");
+            check(org.saha.ai.core.ModelDownload.Model.QWEN25.guidance().contains("development CPU")&&org.saha.ai.core.ModelDownload.Model.SMOLLM3.guidance().contains("3.45 GB"),"desktop memory estimates explicitly labeled");
             for(var model:org.saha.ai.core.ModelDownload.Model.values()){
                 check(model.bytes>0&&model.bytes<=org.saha.ai.core.LocalModelImport.MAX_BYTES&&model.sha.matches("[0-9a-f]{64}"),"catalogue pinned bytes and SHA");
                 check(org.saha.ai.core.ModelDownload.trusted(java.net.URI.create(model.source)).getHost().equals("huggingface.co"),"catalogue HTTPS source");
