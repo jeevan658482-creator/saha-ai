@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==33,"old version installed"
+assert version()==34,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -124,9 +124,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=34:time.sleep(2)
-assert version()==34,"new version installed through app"
-print("Installed version 34 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=35:time.sleep(2)
+assert version()==35,"new version installed through app"
+print("Installed version 35 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -299,6 +299,28 @@ wait_for(lambda n:"Shopping list (saved at scheduling time):" in n.get("text",""
 tap(wait_for(matches("Close","org.saha.ai")))
 print("Edited selected reminder time and text in app; unrelated shopping reminder retained.",flush=True)
 
+# Daily recurrence is a distinct explicit command and cancellable series.
+clock_text=adb("shell","date","+%H:%M").strip()
+hour,minute=map(int,clock_text.split(":"))
+daily_time=f"{(hour+6)%24:02d}:{minute:02d}"
+daily_label="synthetic daily routine"
+note("remind me daily at "+daily_time+" to "+daily_label,prefer_up=True)
+wait_for(lambda n:"Daily reminder set at "+daily_time in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(scroll_until(matches("Memories","org.saha.ai"),prefer_up=True))
+tap(wait_for(matches("Manage items","org.saha.ai")))
+tap(wait_for(matches("Reminders","org.saha.ai")))
+wait_for(matches("Manage reminders","org.saha.ai"))
+daily_row=wait_for(lambda n:daily_label in n.get("text","") and "Daily "+daily_time in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(daily_row)
+wait_for(matches("Selected reminder","org.saha.ai"))
+tap(wait_for(matches("Cancel reminder","org.saha.ai")))
+wait_for(matches("Cancel this reminder?","org.saha.ai"))
+tap(wait_for(matches("Cancel reminder","org.saha.ai")))
+wait_for(matches("Manage reminders","org.saha.ai"))
+assert not any(daily_label in n.get("text","") for n in nodes())
+tap(wait_for(matches("Close","org.saha.ai")))
+print("Daily reminder persisted in app and cancel removed the entire series.",flush=True)
+
 # Real deterministic arithmetic is a device command, not a model request.
 note("calculate 17 plus 26",prefer_up=True)
 wait_for(lambda n:"Result: 43" in n.get("text","") and n.get("package")=="org.saha.ai")
@@ -409,4 +431,4 @@ wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
 tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
 wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Saved engine report screen honestly shows no completed run.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 33 -> 34; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary private memory search separate RAM model profile explicit private model import and exact reminder edit plus lightweight candidate guidance, offline calculator, primary candidate approval boundary and model download consent")
+print("SAHA_LIVE_UPDATE_PASS version 34 -> 35; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary private memory search separate RAM model profile explicit private model import and exact reminder edit plus lightweight candidate guidance, offline calculator, primary candidate approval boundary model download consent and daily series cancellation")
