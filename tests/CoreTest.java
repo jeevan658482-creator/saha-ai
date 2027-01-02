@@ -305,8 +305,8 @@ class CoreTest {
             try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(valid),dir,7,hash,()->reserve+32,()->false,n->{});throw new AssertionError("wrong digest accepted");}catch(java.io.IOException expected){check(true,"wrong SHA rejected");}
             try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(fresh),dir,8,hash,()->reserve+32,()->false,n->{});throw new AssertionError("truncated download accepted");}catch(java.io.IOException expected){check(true,"truncated download rejected");}
             try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(fresh),dir,6,hash,()->reserve+32,()->false,n->{});throw new AssertionError("long download accepted");}catch(java.io.IOException expected){check(true,"longer download rejected");}
-            java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
-            try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(fresh),dir,7,hash,()->reserve+32,cancelled::get,n->cancelled.set(true));throw new AssertionError("cancelled download committed");}catch(java.io.IOException expected){check(true,"cancel before commit rejected");}
+            java.util.concurrent.atomic.AtomicBoolean downloadCancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
+            try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(fresh),dir,7,hash,()->reserve+32,downloadCancelled::get,n->downloadCancelled.set(true));throw new AssertionError("cancelled download committed");}catch(java.io.IOException expected){check(true,"cancel before commit rejected");}
             check(Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),fresh),"failed downloads preserve previous verified model");
             check(org.saha.ai.core.ModelDownload.Model.values()[0]==org.saha.ai.core.ModelDownload.Model.QWEN25,"Qwen preselected catalogue");
             for(var model:org.saha.ai.core.ModelDownload.Model.values()){
