@@ -13,6 +13,7 @@ import java.time.Clock;
 import org.saha.ai.core.CommandEngine;
 import org.saha.ai.core.LocalEngineCandidate;
 import org.saha.ai.core.LocalModelImport;
+import org.saha.ai.core.ModelDownload;
 import org.saha.ai.core.LocalModelProfile;
 import org.saha.ai.core.EngineBenchmark;
 import org.saha.ai.core.LocalJobs;
@@ -923,9 +924,80 @@ public class MainActivity extends Activity {
     }
     private void localEngineMenu(){
         new AlertDialog.Builder(this).setTitle("Local AI")
-            .setItems(new String[]{"Choose engine","Choose model profile (RAM)","Manage llama.cpp model","Manage LiteRT-LM model","Compare quality"},(d,w)->{
-                if(w==0)localEngineDialog();else if(w==1)modelProfileDialog();else if(w==2)localTrialDialog(false);else if(w==3)localTrialDialog(true);else benchmarkChoice();
+            .setItems(new String[]{"Choose engine","Choose model profile (RAM)","Manage llama.cpp model","Manage LiteRT-LM model","Compare quality","Download model (recommended)"},(d,w)->{
+                if(w==0)localEngineDialog();else if(w==1)modelProfileDialog();else if(w==2)localTrialDialog(false);else if(w==3)localTrialDialog(true);else if(w==4)benchmarkChoice();else modelDownloadDialog();
             }).setNegativeButton("Close",null).show();
+    }
+    private boolean modelNetworkAllowed(android.net.Network network,boolean metered){
+        try{
+            android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
+            android.net.NetworkCapabilities caps=cm==null||network==null?null:cm.getNetworkCapabilities(network);
+            return caps!=null&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                &&(metered||caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED));
+        }catch(RuntimeException ex){return false;}
+    }
+    private void modelDownloadDialog(){
+        ModelDownload.Model[] models=ModelDownload.Model.values();
+        int[] selected={0};
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(12),dp(8),dp(12),dp(8));
+        body.addView(text("Choose a model from Hugging Face. Qwen2.5 is preselected based on desktop tests; phone performance is not yet verified. No download starts until you confirm.",14,INK));
+        RadioGroup choices=new RadioGroup(this);
+        for(int i=0;i<models.length;i++){
+            RadioButton option=new RadioButton(this);option.setId(i+1);option.setText(models[i].description());choices.addView(option);
+        }
+        choices.check(1);choices.setOnCheckedChangeListener((g,id)->{if(id>0&&id<=models.length)selected[0]=id-1;});
+        body.addView(choices);
+        CheckBox metered=new CheckBox(this);metered.setText("Allow metered/mobile data for this download");body.addView(metered);
+        ScrollView scroll=new ScrollView(this);scroll.addView(body);
+        new AlertDialog.Builder(this).setTitle("Download local model").setView(scroll)
+            .setPositiveButton("Review download",(d,w)->confirmModelDownload(models[selected[0]],metered.isChecked()))
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void confirmModelDownload(ModelDownload.Model model,boolean metered){
+        boolean replacing=importedModel(false).isFile();
+        new AlertDialog.Builder(this).setTitle("Confirm model download")
+            .setMessage(model.description()+"\nSource: Hugging Face (pinned version).\nNetwork: "+(metered?"Metered data allowed":"Unmetered only")+
+                "\nStorage: "+modelSize(model.bytes+LocalModelImport.RESERVE_BYTES)+" free required."+ 
+                (replacing?"\nYour current private model will be replaced only after the entire new file is verified.":"")+
+                "\nNo engine or provider setting changes. You can remove the private copy later.")
+            .setPositiveButton("Download",(d,w)->startModelDownload(model,metered))
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void startModelDownload(ModelDownload.Model model,boolean metered){
+        if(LocalJobs.busy()){Toast.makeText(this,"Another local task is in progress.",Toast.LENGTH_SHORT).show();return;}
+        android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
+        final android.net.Network network=cm==null?null:cm.getActiveNetwork();
+        if(!modelNetworkAllowed(network,metered)){Toast.makeText(this,"Connect to an allowed, working network first.",Toast.LENGTH_LONG).show();return;}
+        java.util.function.LongSupplier free=()->getNoBackupFilesDir().getUsableSpace();
+        try{LocalModelImport.allowedCopyBytes(model.bytes,free.getAsLong());}
+        catch(Exception ex){Toast.makeText(this,"Not enough free storage for this model.",Toast.LENGTH_LONG).show();return;}
+        AtomicBoolean stopped=new AtomicBoolean(false);
+        TextView detail=text("Starting verified model download…",15,INK);detail.setPadding(dp(12),dp(8),dp(12),dp(8));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Downloading "+model.label).setView(detail)
+            .setNegativeButton("Cancel",(d,w)->stopped.set(true)).create();
+        dialog.setOnDismissListener(d->stopped.set(true));dialog.show();
+        java.util.concurrent.atomic.AtomicLong next=new java.util.concurrent.atomic.AtomicLong(0);
+        java.util.concurrent.atomic.AtomicLong networkCheck=new java.util.concurrent.atomic.AtomicLong(0);
+        AtomicBoolean networkLost=new AtomicBoolean(false);
+        localTask=LocalJobs.submit(localTrialWorker,this,()->{
+            String result;
+            try{
+                long bytes=ModelDownload.download(model,modelDirectory(false),free,()->{
+                    if(stopped.get()||networkLost.get())return true;
+                    long now=android.os.SystemClock.elapsedRealtime();
+                    if(now>=networkCheck.get()){networkCheck.set(now+500);if(!modelNetworkAllowed(network,metered))networkLost.set(true);}
+                    return networkLost.get();
+                },count->{
+                    if(count>=next.get()){next.set(count+8L*1024*1024);runOnUiThread(()->{
+                        if(!isDestroyed()&&dialog.isShowing())detail.setText(modelSize(count)+" of "+modelSize(model.bytes)+" downloaded");
+                    });}
+                },uri->(java.net.HttpURLConnection)network.openConnection(uri.toURL()));
+                result="Verified model downloaded ("+modelSize(bytes)+"). No engine setting changed.";
+            }catch(Exception ex){result=stopped.get()?"Download cancelled. Previous model kept.":networkLost.get()?"Allowed network lost. Previous model kept.":"Download failed or verification failed. Previous model kept.";}
+            final String ready=result;runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()){if(dialog.isShowing())dialog.dismiss();refreshConnectionStatus();Toast.makeText(this,ready,Toast.LENGTH_LONG).show();}});
+        },()->stopped.set(true));
+        if(localTask==null){dialog.dismiss();Toast.makeText(this,"Another local task is in progress.",Toast.LENGTH_SHORT).show();}
     }
     private LocalModelProfile.Capacity modelCapacity(){
         try{
@@ -944,7 +1016,7 @@ public class MainActivity extends Activity {
             "Total RAM: "+capacityGb(cap.totalRam())+"\nAvailable now: "+capacityGb(cap.availableRam())+"\nPrivate storage free: "+capacityGb(cap.freeStorage())+
             "\nSystem RAM reserve: "+capacityGb(cap.reserve())+"\nSuggested budget: "+(suggested==null?"None fits current capacity":suggested.label())+
             "\n"+LocalModelProfile.primaryDefaultCandidate()+
-            "\nCurrent import limit: 2 GiB per model. No model is bundled or downloaded. Engine and imported file do not change when you save a profile.",14,INK));
+            "\nCurrent import limit: 2 GiB per model. No model is bundled; download requires confirmation. Engine and imported file do not change when you save a profile.",14,INK));
         TextView selectedLabel=text("Saved profile: "+(prefs.selected()==null?"Not selected":prefs.selected().label()),14,INK);body.addView(selectedLabel);
         for(LocalModelProfile profile:LocalModelProfile.values()){
             body.addView(text(profile.budgetLabel()+"\n"+profile.candidate()+"\nCopy storage target: "+capacityGb(profile.storageNeeded())+"\n"+cap.assessment(profile),14,INK));

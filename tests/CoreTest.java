@@ -295,6 +295,40 @@ class CoreTest {
             try{org.saha.ai.core.LocalModelImport.copyGguf(new java.io.ByteArrayInputStream(new byte[]{1,2,3,4,5}),dir,32);throw new AssertionError("bad magic accepted");}catch(java.io.IOException expected){check(true,"reject bad model format");}
             try{org.saha.ai.core.LocalModelImport.copyGguf(new java.io.ByteArrayInputStream(valid),dir,5);throw new AssertionError("size cap ignored");}catch(java.io.IOException expected){check(true,"reject oversized stream");}
             check(Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),valid),"bad import preserves old model");
+            byte[] fresh={'G','G','U','F',4,5,6};
+            String hash;
+            try{hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(fresh));}
+            catch(java.security.NoSuchAlgorithmException ex){throw new AssertionError(ex);}
+            java.util.concurrent.atomic.AtomicLong progress=new java.util.concurrent.atomic.AtomicLong();
+            check(org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(fresh),dir,7,hash,()->reserve+32,()->false,progress::set)==7,"verified model stream imports");
+            check(progress.get()==7&&Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),fresh),"verified stream progress and bytes");
+            try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(valid),dir,7,hash,()->reserve+32,()->false,n->{});throw new AssertionError("wrong digest accepted");}catch(java.io.IOException expected){check(true,"wrong SHA rejected");}
+            try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(fresh),dir,8,hash,()->reserve+32,()->false,n->{});throw new AssertionError("truncated download accepted");}catch(java.io.IOException expected){check(true,"truncated download rejected");}
+            try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(fresh),dir,6,hash,()->reserve+32,()->false,n->{});throw new AssertionError("long download accepted");}catch(java.io.IOException expected){check(true,"longer download rejected");}
+            java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
+            try{org.saha.ai.core.LocalModelImport.copyVerifiedGguf(new java.io.ByteArrayInputStream(fresh),dir,7,hash,()->reserve+32,cancelled::get,n->cancelled.set(true));throw new AssertionError("cancelled download committed");}catch(java.io.IOException expected){check(true,"cancel before commit rejected");}
+            check(Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),fresh),"failed downloads preserve previous verified model");
+            check(org.saha.ai.core.ModelDownload.Model.values()[0]==org.saha.ai.core.ModelDownload.Model.QWEN25,"Qwen preselected catalogue");
+            for(var model:org.saha.ai.core.ModelDownload.Model.values()){
+                check(model.bytes>0&&model.bytes<=org.saha.ai.core.LocalModelImport.MAX_BYTES&&model.sha.matches("[0-9a-f]{64}"),"catalogue pinned bytes and SHA");
+                check(org.saha.ai.core.ModelDownload.trusted(java.net.URI.create(model.source)).getHost().equals("huggingface.co"),"catalogue HTTPS source");
+            }
+            for(String bad:new String[]{"http://huggingface.co/a","https://evil.invalid/a","https://huggingface.co.evil.invalid/a","https://user@huggingface.co/a","https://huggingface.co:444/a","https://huggingface.co/a#fragment"}){
+                try{org.saha.ai.core.ModelDownload.trusted(java.net.URI.create(bad));throw new AssertionError("untrusted redirect accepted");}catch(java.io.IOException expected){check(true,"untrusted redirect rejected");}
+            }
+            check(org.saha.ai.core.ModelDownload.trusted(java.net.URI.create("https://us.aws.cdn.hf.co/model")).getHost().equals("us.aws.cdn.hf.co"),"official observed CDN accepted");
+            java.util.concurrent.atomic.AtomicInteger networkCalls=new java.util.concurrent.atomic.AtomicInteger();
+            try{org.saha.ai.core.ModelDownload.download(org.saha.ai.core.ModelDownload.Model.QWEN25,dir,()->reserve+32,()->false,n->{},uri->{networkCalls.incrementAndGet();throw new java.io.IOException();});throw new AssertionError("storage preflight ignored");}catch(java.io.IOException expected){check(networkCalls.get()==0,"download preflight before networking");}
+            try{org.saha.ai.core.ModelDownload.download(org.saha.ai.core.ModelDownload.Model.QWEN25,dir,()->Long.MAX_VALUE,()->true,n->{},uri->{networkCalls.incrementAndGet();throw new java.io.IOException();});throw new AssertionError("cancel preflight ignored");}catch(java.io.IOException expected){check(networkCalls.get()==0,"cancel before networking");}
+            try{org.saha.ai.core.ModelDownload.download(org.saha.ai.core.ModelDownload.Model.QWEN25,dir,()->Long.MAX_VALUE,()->false,n->{},uri->{
+                networkCalls.incrementAndGet();
+                return new java.net.HttpURLConnection(uri.toURL()){
+                    public void connect(){} public void disconnect(){} public boolean usingProxy(){return false;}
+                    public int getResponseCode(){return 302;}
+                    public String getHeaderField(String k){return "Location".equals(k)?"https://evil.invalid/file":null;}
+                };
+            });throw new AssertionError("unsafe redirect accepted");}catch(java.io.IOException expected){check(networkCalls.get()==1,"untrusted redirect never opened");}
+            check(Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),fresh),"network failure preserves old file");
             check(Objects.requireNonNull(dir.list()).length==1,"temporary imports cleaned");
             byte[] lite={'L','I','T','E','R','T','L','M',1,2,3};
             check(org.saha.ai.core.LocalModelImport.copyLiteRt(new java.io.ByteArrayInputStream(lite),dir,32)==11,"bounded LiteRT import");
