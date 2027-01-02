@@ -272,7 +272,7 @@ public class SahaSmokeRunner extends Instrumentation {
                 try(java.io.FileInputStream in=new java.io.FileInputStream(fixture)){
                     check(org.saha.ai.core.LocalModelImport.copyChecked(in,directory,false,fixture.length(),()->target.getNoBackupFilesDir().getUsableSpace())>4,"generated fixture imported with actual storage preflight");
                 }
-                String answer=LlamaTrialNative.infer(directory,new java.io.File(directory,"chosen-model.gguf"),"Synthetic local test");
+                String answer=LocalInference.run(target,false,directory,new java.io.File(directory,"chosen-model.gguf"),"Synthetic local test");
                 check(answer.trim().matches("A+"),"JNI returned expected synthetic tokens");
                 if(standard){
                     Intent launch=new Intent(Intent.ACTION_MAIN).setClassName(target.getPackageName(),"org.saha.ai.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
