@@ -92,3 +92,6 @@ The composer has a Stop online AI request action. It cancels local waiting, requ
 
 ### Shopping-list reminders with quantities
 Say or type “remind me tomorrow at 18:00 to read shopping list” (or use multiple explicit times). Saha saves the current shopping entries, including the quantities you dictated, into the reminder message. Empty or overly long lists are rejected instead of creating incomplete reminders. The snapshot is local, appears in an expandable private notification, and is not changed by later edits. No automatic read-aloud or notification exposure on a locked screen is promised; review your Android lock-screen and reminder permissions.
+
+### In-app voice draft
+Tap Dictate to draft to use Android's available on-device recognition and the selected voice language. This only appends recognized text to the editable composer; it never runs a command, sends a message, or submits an AI request by itself. Cancel dictation, leaving the screen, an error, or a 30-second timeout ends capture; late callbacks are ignored. Existing text is preserved on cancellation or invalid input. No remote recognition fallback; microphone permission is optional. Real-device speech quality remains unverified.

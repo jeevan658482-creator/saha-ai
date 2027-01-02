@@ -33,6 +33,9 @@ public class MainActivity extends Activity {
     private LinearLayout chatMessages;
     private ScrollView historyScroll;
     private EditText composerInput;
+    private TextView composerVoiceStatus;
+    private android.speech.SpeechRecognizer composerRecognizer;
+    private final Handler composerVoiceHandler=new Handler(Looper.getMainLooper());
     private CheckBox historyConsent,localHistoryConsent,localMemoryConsent;
     private boolean chatBusy;
     private volatile boolean localChatCancelled;
@@ -96,6 +99,12 @@ public class MainActivity extends Activity {
         command.setMaxLines(4);command.setTextColor(INK);command.setHintTextColor(MUTED);command.setPadding(dp(12),dp(10),dp(12),dp(10));
         command.setBackground(shape(0xfff7faf8,0xffc7ddd2,12));
         LinearLayout.LayoutParams inputParams=new LinearLayout.LayoutParams(-1,-2);inputParams.topMargin=dp(10);conversation.addView(command,inputParams);
+        LinearLayout microphone=new LinearLayout(this);microphone.setOrientation(LinearLayout.HORIZONTAL);
+        navButton(microphone,"Dictate to draft",this::startComposerDictation);
+        navButton(microphone,"Cancel dictation",()->cancelComposerDictation(true));
+        conversation.addView(microphone);
+        composerVoiceStatus=text("Voice input fills the editable draft only; review before running or asking AI.",12,MUTED);
+        conversation.addView(composerVoiceStatus);
         TextView result=text("",15,INK);composerResult=result;result.setTextIsSelectable(true);result.setBackground(shape(0xfff0f5f2,0xffe0e9e3,10));
         CheckBox shareHistory=new CheckBox(this);historyConsent=shareHistory;shareHistory.setText("Include recent AI turns in this request");shareHistory.setChecked(false);
         conversation.addView(shareHistory);
@@ -103,6 +112,7 @@ public class MainActivity extends Activity {
         CheckBox localMemory=new CheckBox(this);localMemoryConsent=localMemory;localMemory.setText("Include recent notes and shopping (local only)");localMemory.setChecked(false);conversation.addView(localMemory);
         LinearLayout composer=new LinearLayout(this);composer.setOrientation(LinearLayout.HORIZONTAL);
         navButton(composer,"Run typed command",()-> {
+            cancelComposerDictation(false);
             String raw=command.getText().toString();
             String stripped=org.saha.ai.core.DirectCommand.normalize(CommandEngine.stripGreeting(raw));
             if(EndpointPolicy.requestsLocal(stripped)){
@@ -192,6 +202,68 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);root.setFocusableInTouchMode(true);scroll.addView(root); setContentView(scroll);root.requestFocus();
         updater.check(false);
     }
+    private void voiceDraftStatus(String value){if(composerVoiceStatus!=null)composerVoiceStatus.setText(value);}
+    private void closeComposerRecognizer(){
+        android.speech.SpeechRecognizer old=composerRecognizer;composerRecognizer=null;
+        composerVoiceHandler.removeCallbacksAndMessages(null);
+        if(old!=null){
+            try{old.cancel();}catch(RuntimeException ignored){}
+            try{old.destroy();}catch(RuntimeException ignored){}
+        }
+    }
+    private void cancelComposerDictation(boolean show){
+        boolean active=composerRecognizer!=null;closeComposerRecognizer();
+        if(show)voiceDraftStatus(active?"Dictation cancelled. Your draft is unchanged.":"No voice input is listening.");
+        else if(active)voiceDraftStatus("Dictation stopped when leaving this screen. Your draft is unchanged.");
+    }
+    private void startComposerDictation(){
+        if(composerRecognizer!=null){voiceDraftStatus("Already listening. Tap Cancel dictation to stop.");return;}
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            voiceDraftStatus("Microphone permission is off. Allow voice in Settings & permissions if you want to dictate.");return;
+        }
+        if(Build.VERSION.SDK_INT<31){voiceDraftStatus("On-device speech recognition is unavailable. Type instead.");return;}
+        try{
+            if(!android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){
+                voiceDraftStatus("On-device speech recognition is unavailable. Type instead.");return;
+            }
+            android.speech.SpeechRecognizer current=android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+            composerRecognizer=current;
+            current.setRecognitionListener(new android.speech.RecognitionListener(){
+                @Override public void onResults(Bundle results){
+                    if(composerRecognizer!=current)return;
+                    java.util.ArrayList<String> phrases=results==null?null:results.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    closeComposerRecognizer();
+                    try{
+                        String heard=phrases==null||phrases.isEmpty()?null:phrases.get(0);
+                        String merged=org.saha.ai.core.VoiceDraft.append(composerInput.getText().toString(),heard);
+                        composerInput.setText(merged);composerInput.setSelection(merged.length());
+                        voiceDraftStatus("Voice added to draft. Review it, then choose Run typed command, Ask AI or Ask local.");
+                    }catch(IllegalArgumentException e){voiceDraftStatus("No usable speech or draft is too long. Your draft is unchanged.");}
+                }
+                @Override public void onError(int error){
+                    if(composerRecognizer!=current)return;
+                    closeComposerRecognizer();voiceDraftStatus("On-device dictation could not finish. Your draft is unchanged.");
+                }
+                @Override public void onReadyForSpeech(Bundle p){}
+                @Override public void onBeginningOfSpeech(){}
+                @Override public void onRmsChanged(float d){}
+                @Override public void onBufferReceived(byte[] b){}
+                @Override public void onEndOfSpeech(){}
+                @Override public void onPartialResults(Bundle b){}
+                @Override public void onEvent(int code,Bundle b){}
+            });
+            Intent speech=new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            speech.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            speech.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
+            speech.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,new VoiceSettings(this).locale().toLanguageTag());
+            speech.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS,1);
+            voiceDraftStatus("Listening on-device. Tap Cancel dictation to stop.");
+            current.startListening(speech);
+            composerVoiceHandler.postDelayed(()->{
+                if(composerRecognizer==current){closeComposerRecognizer();voiceDraftStatus("Dictation timed out. Your draft is unchanged.");}
+            },30000);
+        }catch(RuntimeException e){closeComposerRecognizer();voiceDraftStatus("On-device dictation unavailable. Your draft is unchanged.");}
+    }
     private int dp(int size){return Math.round(size*getResources().getDisplayMetrics().density);}
     private TextView text(String label,int size,int color){
         TextView view=new TextView(this);view.setText(label);view.setTextSize(size);view.setTextColor(color);
@@ -258,10 +330,12 @@ public class MainActivity extends Activity {
         refreshSummary();
     }
     private void newChat(){
+        cancelComposerDictation(false);
         if(chatBusy){Toast.makeText(this,"Wait for the current AI question.",Toast.LENGTH_SHORT).show();return;}
         String id=chats.newChat();if(!id.isEmpty()){currentChat=id;clearComposer();refreshChat();}
     }
     private void askQuestion(EditText input,TextView result,CheckBox shareHistory){
+        cancelComposerDictation(false);
         clearLocalContextConsent();
         if(chatBusy){result.setText("An AI question is already in progress.");return;}
         String question=input.getText().toString().trim();
@@ -278,6 +352,7 @@ public class MainActivity extends Activity {
         });
     }
     private void askLocalQuestion(EditText input,TextView result,CheckBox shareHistory){
+        cancelComposerDictation(false);
         shareHistory.setChecked(false);
         boolean useLocalHistory=localHistoryConsent!=null&&localHistoryConsent.isChecked(),useLocalMemory=localMemoryConsent!=null&&localMemoryConsent.isChecked();
         clearLocalContextConsent();
@@ -330,6 +405,7 @@ public class MainActivity extends Activity {
         else Toast.makeText(this,"This conversation is no longer available.",Toast.LENGTH_SHORT).show();
     }
     private void recentChats(){
+        cancelComposerDictation(false);
         if(chatBusy){Toast.makeText(this,"Wait for the current AI question.",Toast.LENGTH_SHORT).show();return;}
         var sessions=chats.sessions();
         if(sessions.isEmpty()){new AlertDialog.Builder(this).setTitle("Recent chats").setMessage("No saved AI chats yet.").setPositiveButton("Close",null).show();return;}
@@ -687,7 +763,7 @@ public class MainActivity extends Activity {
         if(received!=null&&peer!=null)previewPaired(peer,received);
         else finishBackup(message==null?"Transfer ended.":message);
     }
-    @Override protected void onStop(){cancelLan();super.onStop();}
+    @Override protected void onStop(){cancelComposerDictation(false);cancelLan();super.onStop();}
     private void beginPairing(){
         final org.saha.ai.core.DevicePairing pairing;
         try{pairing=org.saha.ai.core.DevicePairing.begin();}
@@ -1019,7 +1095,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){Toast.makeText(this,"Use a valid HTTPS endpoint, model and required token.",Toast.LENGTH_LONG).show();}
         }));dialog.show();
     }
-    @Override public void onDestroy(){cancelLan();if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();localChatCancelled=true;LocalJobs.cancel(this);localTrialWorker.shutdown();backupWorker.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){cancelComposerDictation(false);cancelLan();if(updater!=null)updater.close();if(dispatcher!=null)dispatcher.close();localChatCancelled=true;LocalJobs.cancel(this);localTrialWorker.shutdown();backupWorker.shutdown();super.onDestroy();}
     @Override public void onResume(){ super.onResume(); ReminderReceiver.restore(this);refreshConnectionStatus();refreshSummary(); }
     private void button(LinearLayout root,String label,Runnable action){
         Button b=new Button(this); b.setText(label);styleButton(b,false);

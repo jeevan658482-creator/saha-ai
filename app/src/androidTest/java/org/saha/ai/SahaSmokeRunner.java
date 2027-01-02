@@ -311,6 +311,12 @@ public class SahaSmokeRunner extends Instrumentation {
                 Button onlineStop=(Button)find(a.getWindow().getDecorView(),v->v instanceof Button button&&button.getText().toString().equals("Stop online AI request"));
                 check(onlineStop!=null,"online stop button");onlineStop.performClick();
                 check(hasText(a,"No online AI request is running."),"inactive stop is harmless");
+                check(hasText(a,"Dictate to draft"),"on-device draft dictation entry exists");
+                EditText voiceDraft=(EditText)find(a.getWindow().getDecorView(),v->v instanceof EditText);
+                check(voiceDraft!=null,"editable draft exists before dictation");voiceDraft.setText("synthetic unsent draft");
+                Button cancelVoice=(Button)find(a.getWindow().getDecorView(),v->v instanceof Button b&&b.getText().toString().equals("Cancel dictation"));
+                check(cancelVoice!=null,"dictation cancellation control exists");cancelVoice.performClick();
+                check(hasText(a,"No voice input is listening.")&&voiceDraft.getText().toString().equals("synthetic unsent draft"),"idle cancellation preserves draft without executing it");
 
                 android.widget.CheckBox consent=(android.widget.CheckBox)find(a.getWindow().getDecorView(),v->v instanceof android.widget.CheckBox box&&box.getText().toString().equals("Include recent AI turns in this request"));
                 check(consent!=null&&!consent.isChecked(),"history consent unchecked by default");
