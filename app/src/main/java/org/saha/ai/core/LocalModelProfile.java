@@ -6,9 +6,9 @@ package org.saha.ai.core;
  * Android available memory and free storage change over time.
  */
 public enum LocalModelProfile {
-    LIGHTWEIGHT("Lightweight",1,2,1_060_000_000L,
-        "SmolLM2-1.7B-Instruct Q4_K_M (1.06 GB file; desktop 2.12 GB peak, low accuracy; no approved lightweight default)",
-        "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF"),
+    LIGHTWEIGHT("Lightweight",1,2,924_455_968L,
+        "Qwen2.5-1.5B-Instruct Q3_K_M (0.92 GB file; provisional desktop trial; Android unverified; calculation errors observed)",
+        "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/main/qwen2.5-1.5b-instruct-q3_k_m.gguf"),
     RECOMMENDED("Recommended",3,4,1_920_000_000L,
         "SmolLM3-3B Q4_K_M (preferred trial; 1.92 GB file; desktop 3.45 GB peak; Android unverified)",
         "https://huggingface.co/ggml-org/SmolLM3-3B-GGUF"),

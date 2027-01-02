@@ -30,6 +30,11 @@ jobs:
             "$MANAGER" --sdk_root="$SDK" --install "ndk;27.3.13750724"
           fi
           echo "SAHA_NDK=$NDK" >> "$GITHUB_ENV"
+      - name: Test native prompt policy
+        if: matrix.abi == 'x86_64'
+        run: |
+          g++ -std=c++17 -O2 native/llama/test_prompt_policy.cpp -o "$RUNNER_TEMP/saha-prompt-policy"
+          "$RUNNER_TEMP/saha-prompt-policy"
       - name: Compile pinned CPU-only native trial
         shell: bash
         run: |

@@ -1,6 +1,7 @@
 // Saha AI trial adapter. Upstream llama.cpp is MIT; see THIRD_PARTY_LICENSE.
 #include <jni.h>
 #include "llama.h"
+#include "prompt_policy.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -47,10 +48,20 @@ std::string infer(const std::string& path,const std::string& prompt) {
     auto* vocab=llama_model_get_vocab(model.get());
     auto* tmpl=llama_model_chat_template(model.get(),nullptr);
     if(!vocab||!tmpl)throw std::runtime_error("Model has no supported chat template");
-    llama_chat_message msg{"user",prompt.c_str()};
+    char architecture[64]{};
+    const int archlen=llama_model_meta_val_str(model.get(),"general.architecture",architecture,sizeof(architecture));
+    const bool qwen3=archlen>0&&archlen<static_cast<int>(sizeof(architecture))&&
+        saha::qwen3_no_think_supported(std::string_view(architecture,archlen),tmpl);
+    const char* policy="You are a helpful assistant. Give accurate, concise English answers. Follow the requested answer format exactly. If the answer is unknown, state that. Do not claim actions were performed unless confirmed.";
+    llama_chat_message msgs[2]={{"system",policy},{"user",prompt.c_str()}};
     std::vector<char> formatted(16384);
-    int n=llama_chat_apply_template(tmpl,&msg,1,true,formatted.data(),formatted.size());
+    int n=llama_chat_apply_template(tmpl,qwen3?msgs:msgs+1,qwen3?2:1,true,formatted.data(),formatted.size());
     if(n<=0||n>static_cast<int>(formatted.size()))throw std::runtime_error("Unsupported or oversized chat template");
+    if(qwen3){
+        std::string rendered(formatted.data(),n);
+        if(!saha::append_qwen3_no_think(rendered,formatted.size()))throw std::runtime_error("Unsupported or oversized Qwen3 chat template");
+        std::copy(rendered.begin(),rendered.end(),formatted.begin());n=static_cast<int>(rendered.size());
+    }
     std::vector<llama_token> tokens(1024);
     int count=llama_tokenize(vocab,formatted.data(),n,tokens.data(),tokens.size(),true,true);
     if(count<=0||count>900)throw std::runtime_error("Prompt exceeds local trial context");
@@ -70,6 +81,7 @@ std::string infer(const std::string& path,const std::string& prompt) {
         output.append(piece.data(),written);
         if(i+1<limit && llama_decode(ctx.get(),llama_batch_get_one(&token,1))!=0)throw std::runtime_error("Local generation interrupted");
     }
+    if(qwen3)output=saha::qwen3_final_answer(output);
     if(output.empty())throw std::runtime_error("Local trial returned no text");
     return output;
 }

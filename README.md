@@ -111,3 +111,6 @@ Before opening the selected model stream, Saha checks any declared size, the exi
 
 ### Snooze a delivered reminder
 On Android 12 or later, a Saha reminder notification offers Snooze 5 min or Snooze 10 min. Android requires device authentication for the action. Saha schedules a fresh local alarm and dismisses the original only after saving the replacement; a stale action cannot replace a pending snooze. No network or new permissions. Android and OEM battery policy may delay the new notification.
+
+### Local short-answer candidates
+The lightweight model profile identifies Qwen2.5-1.5B-Instruct Q3_K_M as a provisional desktop-tested candidate. The existing Recommended budget retains SmolLM3-3B as a trial candidate; physical Android answer quality is not yet verified. The supported Qwen3 ChatML template uses an explicit no-thinking prefix for short answers; if an unexpected unfinished leading thought block is generated, Saha reports that no usable final answer was returned. Other model templates retain prior formatting. No model is bundled, automatically installed or switched, and model answers do not execute actions.

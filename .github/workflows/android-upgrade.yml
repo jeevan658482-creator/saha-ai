@@ -22,10 +22,10 @@ jobs:
       - name: Build two versions with same disposable test signing key
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaVersionCode=30 -PsahaVersionName=0.9.19
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaVersionCode=31 -PsahaVersionName=0.9.20
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/saha-old.apk"
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/saha-old-test.apk"
-          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaVersionCode=31 -PsahaVersionName=0.9.20
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PsahaVersionCode=32 -PsahaVersionName=0.9.21
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/saha-new.apk"
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/saha-new-test.apk"
       - name: Start fresh API 35 emulator

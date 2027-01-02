@@ -239,6 +239,7 @@ class CoreTest {
         var balanced=org.saha.ai.core.LocalModelProfile.RECOMMENDED;
         var advancedModel=org.saha.ai.core.LocalModelProfile.ADVANCED;
         long gb=org.saha.ai.core.LocalModelProfile.GB;
+        check(light.candidate().contains("Qwen2.5")&&light.estimatedFileBytes()==924_455_968L&&light.storageNeeded()==1_224_455_968L,"lightweight candidate exact file and storage reserve");
         var lowCap=new org.saha.ai.core.LocalModelProfile.Capacity(4*gb,3*gb,gb/2,2*gb,false,true);
         check(lowCap.suggest()==light&&lowCap.fits(light)&&!lowCap.fits(balanced),"light profile fits only with system headroom");
         var midCap=new org.saha.ai.core.LocalModelProfile.Capacity(8*gb,5*gb,gb/2,4*gb,false,true);
@@ -271,6 +272,8 @@ class CoreTest {
             try{org.saha.ai.core.LocalModelImport.copyChecked(new java.io.ByteArrayInputStream(valid),dir,false,7,()->space.getAndIncrement()==0?reserve+32:reserve);throw new AssertionError("space drop accepted");}catch(java.io.IOException expected){check(true,"storage change aborts safely");}
             check(org.saha.ai.core.LocalModelImport.copyChecked(new java.io.ByteArrayInputStream(valid),dir,false,7,()->reserve+32)==7,"checked import valid exact stream");
             check(org.saha.ai.core.ModelIdentity.label("8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e").contains("SmolLM3"),"known verified fingerprint label");
+            check(org.saha.ai.core.ModelIdentity.label("58cb5c05ecef48e82961f1a2be6544145ea26136f69dddda4bbbd092f0e4b993").contains("Qwen2.5"),"known lightweight model fingerprint");
+            check(org.saha.ai.core.ModelIdentity.label("d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5").contains("Qwen3-1.7B"),"known alternative model fingerprint");
             check(org.saha.ai.core.ModelIdentity.label("arbitrary").contains("Unrecognized"),"unknown checksum not identified");
             check(Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),valid),"imported bytes retained");
             try{org.saha.ai.core.LocalModelImport.copyGguf(new java.io.ByteArrayInputStream(new byte[]{1,2,3,4,5}),dir,32);throw new AssertionError("bad magic accepted");}catch(java.io.IOException expected){check(true,"reject bad model format");}
