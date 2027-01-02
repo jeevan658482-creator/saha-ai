@@ -254,6 +254,7 @@ class CoreTest {
         var balanced=org.saha.ai.core.LocalModelProfile.RECOMMENDED;
         var advancedModel=org.saha.ai.core.LocalModelProfile.ADVANCED;
         long gb=org.saha.ai.core.LocalModelProfile.GB;
+        check(org.saha.ai.core.LocalModelProfile.primaryDefaultCandidate().contains("Qwen2.5")&&org.saha.ai.core.LocalModelProfile.primaryDefaultCandidate().contains("not activated"),"primary default candidate is an advisory, not activation");
         check(light.candidate().contains("Qwen2.5")&&light.estimatedFileBytes()==924_455_968L&&light.storageNeeded()==1_224_455_968L,"lightweight candidate exact file and storage reserve");
         var lowCap=new org.saha.ai.core.LocalModelProfile.Capacity(4*gb,3*gb,gb/2,2*gb,false,true);
         check(lowCap.suggest()==light&&lowCap.fits(light)&&!lowCap.fits(balanced),"light profile fits only with system headroom");

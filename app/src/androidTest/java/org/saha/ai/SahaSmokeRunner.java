@@ -462,6 +462,7 @@ public class SahaSmokeRunner extends Instrumentation {
             clickActive("Choose model profile (RAM)",false);
             awaitActive(n->"Model profile and device capacity".equals(String.valueOf(n.getText())),"profile dialog title");
             check(awaitActive(n->String.valueOf(n.getText()).contains("English-first model evaluation")&&String.valueOf(n.getText()).contains("Suggested budget:"),"capacity and English-first guidance")!=null,"capacity guidance displayed");
+            check(awaitActive(n->String.valueOf(n.getText()).contains("Primary default candidate: Qwen2.5")&&String.valueOf(n.getText()).contains("not activated"),"provisional primary candidate guidance")!=null,"candidate approval boundary shown");
             clickActive("Close",false);
             waitForIdleSync();
             check(reopened.clear()&&reopened.sessions().isEmpty(),"explicit chat clear works");

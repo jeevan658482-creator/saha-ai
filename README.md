@@ -117,3 +117,5 @@ The lightweight model profile identifies Qwen2.5-1.5B-Instruct Q3_K_M as a provi
 
 ### Offline calculator
 Say or type `calculate 17 + 26`, `calculate (17 + 26) times 2`, `calculate 15% of 240`, or `calculate 15% off 240`. A bounded decimal arithmetic grammar performs basic arithmetic, parentheses and percentages without a language model or internet. Exact results are decimal; nonterminating division uses 12 decimal places and is explicitly approximate. Invalid, overly large or unsupported expressions are rejected rather than guessed.
+
+The primary default candidate is Qwen2.5-1.5B-Instruct Q3_K_M (advisory only). Activating a default or obtaining a model for a phone remains subject to explicit owner approval and real-device validation. Budget guidance is separate from that candidate; choosing a budget does not change any model.
