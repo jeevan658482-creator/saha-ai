@@ -2,7 +2,18 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
-import datetime, os, socket, subprocess, time, urllib.request
+import datetime, os, socket, subprocess, time, urllib.request, threading, json
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+
+class Fixture(BaseHTTPRequestHandler):
+    def do_POST(self):
+        payload=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        assert self.path=="/v1/chat/completions" and payload["messages"]==[{"role":"user","content":"Explain gravity"}],payload
+        body=json.dumps({"choices":[{"message":{"content":"Synthetic fixture <script>alert(1)</script>"},"finish_reason":"stop"}]}).encode()
+        self.send_response(200);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
+    def log_message(self,*args):pass
+fixture=ThreadingHTTPServer(("127.0.0.1",0),Fixture) if os.getenv("SAHA_BROWSER_FIXTURE")=="true" else None
+if fixture:threading.Thread(target=fixture.serve_forever,daemon=True).start()
 
 root=Path(__file__).resolve().parents[2]
 with TemporaryDirectory(prefix="saha-web-ui-") as data:
@@ -11,6 +22,8 @@ with TemporaryDirectory(prefix="saha-web-ui-") as data:
         port=s.getsockname()[1]
     base=f"http://127.0.0.1:{port}"
     env={**os.environ,"SAHA_WEB_PORT":str(port),"SAHA_WEB_ORIGIN":base,"SAHA_WEB_DATA_DIR":data,"SAHA_WEB_ALLOW_SIGNUP":"true","SAHA_WEB_MODE":"self-hosted"}
+    if fixture:env.update({"SAHA_WEB_LOCAL_AI":"true","SAHA_WEB_LOCAL_AI_PORT":str(fixture.server_port),"SAHA_WEB_LOCAL_AI_MODEL":"synthetic-fixture"})
+    else:env["SAHA_WEB_LOCAL_AI"]="false"
     server=subprocess.Popen(["node",str(root/"server/web-account.mjs")],env=env,stdout=subprocess.DEVNULL)
     try:
         for _ in range(100):
@@ -59,7 +72,16 @@ with TemporaryDirectory(prefix="saha-web-ui-") as data:
             p.get_by_role("button",name="New chat").click()
             p.get_by_label("Message",exact=True).fill("What is today's weather?")
             p.get_by_role("button",name="Send",exact=True).click()
-            expect(p.get_by_text("No AI provider is connected.",exact=False)).to_be_visible()
+            if fixture:
+                expect(p.get_by_text("Choose Ask local AI",exact=False)).to_be_visible()
+                p.get_by_label("Message",exact=True).fill("Explain gravity")
+                p.get_by_role("button",name="Ask local AI",exact=True).click()
+                expect(p.get_by_text("Synthetic fixture <script>alert(1)</script>",exact=False)).to_be_visible()
+                expect(p.locator(".messages script")).to_have_count(0)
+                expect(p.get_by_text("Saha · Local AI",exact=True)).to_be_visible()
+            else:
+                expect(p.get_by_text("No AI provider is connected.",exact=False)).to_be_visible()
+                expect(p.get_by_role("button",name="Ask local AI",exact=True)).to_have_count(0)
             p.get_by_role("button",name="Switch to dark theme").click()
             expect(p.locator("html")).to_have_attribute("data-theme","dark")
             p.reload()
@@ -92,6 +114,7 @@ with TemporaryDirectory(prefix="saha-web-ui-") as data:
             expect(p.get_by_text("Private note <script>alert(1)</script>",exact=True)).to_be_visible()
             assert errors==[],errors
             browser.close()
-        print("Browser smoke PASS: real signup/login/logout, desktop + mobile navigation, dark theme, private persistence, cross-tab sign-out, escaped rendering and no AI provider.")
+        print("Browser smoke PASS: real signup/login/logout, desktop + mobile navigation, dark theme, private persistence, cross-tab sign-out, escaped rendering and "+("explicit synthetic AI fixture." if fixture else "no AI provider."))
     finally:
         server.terminate();server.wait(timeout=10)
+        if fixture:fixture.shutdown();fixture.server_close()

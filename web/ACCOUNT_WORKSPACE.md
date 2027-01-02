@@ -21,7 +21,17 @@ Configuration:
 
 Server-side accounts with salted scrypt hashes, 12-hour expiring random sessions (only the token digest is stored), session rotation on authentication and revocation on logout. Open tabs clear and revalidate their workspace on same-origin sign-in/sign-out announcements; no private state is broadcast. HttpOnly SameSite=Strict cookies, Secure cookie on HTTPS configuration, same-origin mutation checks, explicit CSRF header, no CORS, request limits, authentication rate limits and CSP. User data is queried by authenticated server-side ID only. Server revisions prevent stale cross-tab writes. Chat history, notes, shopping, and dated or untimed reminder plans persist independently for each account. No API accepts a caller-selected user identifier.
 
-The chat runs explicit deterministic personal commands on the server; replies are labeled Local command. Ordinary questions return “No AI provider is connected.” No model, web inference, external accounts or credentials, notifications, Android synchronization, automatic actions or messaging are enabled. Reminder plans are not browser/device alarms. The APK link is the existing signed Android release, explicitly downloaded by the user; web accounts are separate from Android.
+The chat runs explicit deterministic personal commands on the server; replies are labeled Local command. Ordinary questions in local-command mode never call a model. Explicit local AI is available only if the server owner enables it as described below. No external accounts or credentials, notifications, Android synchronization, automatic actions or messaging are enabled. Reminder plans are not browser/device alarms. The APK link is the existing signed Android release, explicitly downloaded by the user; web accounts are separate from Android.
+
+## Optional local AI (disabled by default)
+
+Run a trusted, already-installed llama.cpp server or compatible local implementation on **127.0.0.1**, with a chat model already loaded and its model alias known. The account server never downloads models, uses cloud APIs, or forwards browser credentials. For example (substitute the configured model alias):
+
+    SAHA_WEB_LOCAL_AI=true SAHA_WEB_LOCAL_AI_PORT=8081 SAHA_WEB_LOCAL_AI_MODEL=my-local-model node server/web-account.mjs
+
+Restart the account server to change the configuration. The UI shows “Configured”, not “Connected” or “Healthy”, until a real request is made. Click **Ask local AI** for an explicit single-message request. Normal **Send** still runs personal commands locally. No automatic memory, history, notes, reminders, shopping, account name or session tokens are sent; the model only receives the current text, configured model name, and generation parameters. Replies are labeled Local AI; they cannot execute actions. The user's prompt and reply are saved in that user's history after successful completion; failed, canceled, unauthorized or stale requests do not save a reply. Stop AI requests cancellation; a completed reply may already have been committed in a race, and the model backend may continue computing until it detects a disconnected client. Refresh to confirm.
+
+The adapter uses a literal IPv4 loopback destination, fixed /v1/chat/completions route, no redirects, proxy or DNS, no model authentication token, one in-flight request per web server, per-user rate limit (6/min), maximum 500 prompt characters/2 KB, 512 requested output tokens, 64 KiB HTTP response, 6,000 output characters, 45-second wall-clock timeout. Length-limited replies are labeled. The trusted local server must itself be configured not to forward prompts elsewhere; Saha cannot prove what a third-party process does. This is a non-streaming and single-turn local adapter, not a model quality benchmark or hosted AI. No provider is connected by default.
 
 ## Tests
 
@@ -32,8 +42,9 @@ Optional real browser smoke (Python 3.12 and Playwright 1.62.0):
     python -m pip install playwright==1.62.0
     python -m playwright install chromium
     python server/web-test/browser-smoke.py
+    SAHA_BROWSER_FIXTURE=true python server/web-test/browser-smoke.py
 
-An installed compatible executable can be specified by CHROMIUM_PATH. The web-only workflow runs these against a disposable server and synthetic accounts. It does not deploy or use secrets.
+An installed compatible executable can be specified by CHROMIUM_PATH. The web-only workflow runs these against a disposable server and synthetic accounts and an explicitly labeled synthetic model fixture. It does not establish trained-model behavior. It does not deploy or use secrets.
 
 ## Before production
 

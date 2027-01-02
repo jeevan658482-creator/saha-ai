@@ -2,9 +2,10 @@ name: Web account foundation tests
 on:
   workflow_dispatch:
   push:
-    branches: [main, work/web-account-foundation]
+    branches: [main, work/web-account-foundation, work/web-local-ai]
     paths:
       - 'server/web-account.mjs'
+      - 'server/web-local-provider.mjs'
       - 'server/web-test/**'
       - 'web/account*'
       - 'web/styles.css'
@@ -30,4 +31,6 @@ jobs:
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps chromium
       - name: Real browser forms and workspace smoke
-        run: python server/web-test/browser-smoke.py
+        run: |
+          python server/web-test/browser-smoke.py
+          SAHA_BROWSER_FIXTURE=true python server/web-test/browser-smoke.py
