@@ -195,7 +195,7 @@ public class SahaSmokeRunner extends Instrumentation {
     private android.view.accessibility.AccessibilityNodeInfo awaitActive(java.util.function.Predicate<android.view.accessibility.AccessibilityNodeInfo> predicate,String description)throws Exception{
         long end=android.os.SystemClock.elapsedRealtime()+10000;
         while(android.os.SystemClock.elapsedRealtime()<end){
-            var node=findActive(getUiAutomation().getRootInActiveWindow(),n->"org.saha.ai".contentEquals(String.valueOf(n.getPackageName()))&&predicate.test(n));
+            var node=findActive(getUiAutomation().getRootInActiveWindow(),n->getTargetContext().getPackageName().contentEquals(String.valueOf(n.getPackageName()))&&predicate.test(n));
             if(node!=null)return node;Thread.sleep(200);
         }
         // Disposable synthetic emulator only; show visible labels to distinguish UI issues from matcher errors.
@@ -334,9 +334,10 @@ public class SahaSmokeRunner extends Instrumentation {
                 result.putString("stream","\nSAHA_UPGRADE_PASS "+mode+" "+checks+" checks\n");
                 finish(Activity.RESULT_OK,result);return;
             }
-            if("llama-fixture".equals(mode)||"llama-standard-fixture".equals(mode)){
-                boolean standard="llama-standard-fixture".equals(mode);
-                check(standard?target.getPackageName().equals("org.saha.ai"):target.getPackageName().endsWith(".llamatrial"),"expected app identity");
+            if("llama-fixture".equals(mode)||"llama-standard-fixture".equals(mode)||"llama-local-fixture".equals(mode)){
+                boolean selfHosted="llama-local-fixture".equals(mode);
+                boolean standard="llama-standard-fixture".equals(mode)||selfHosted;
+                check(selfHosted?target.getPackageName().equals("org.saha.ai.local"):standard?target.getPackageName().equals("org.saha.ai"):target.getPackageName().endsWith(".llamatrial"),"expected app identity");
                 check(LlamaTrialNative.available(),"JNI native library loaded");
                 java.io.File fixture=new java.io.File(target.getCacheDir(),"saha-smoke-fixture.gguf");
                 java.io.File directory=new java.io.File(target.getNoBackupFilesDir(),"llama-model-trial");
@@ -348,6 +349,7 @@ public class SahaSmokeRunner extends Instrumentation {
                 if(standard){
                     Intent launch=new Intent(Intent.ACTION_MAIN).setClassName(target.getPackageName(),"org.saha.ai.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     first=startActivitySync(launch);waitForIdleSync();final Activity screen=first;
+                    if(selfHosted)runOnMainSync(()->check(!hasText(screen,"Check for updates"),"self-built app never offers official signed updater"));
                     runOnMainSync(()->{
                         EditText input=(EditText)find(screen.getWindow().getDecorView(),v->v instanceof EditText);
                         check(input!=null,"local chat input exists");input.setText("Synthetic local UI question");

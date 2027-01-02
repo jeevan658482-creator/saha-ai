@@ -6,7 +6,20 @@ A personal assistant that lives in a tiny floating button. Android first; tablet
 
 Local generation checks current Android available RAM, low-memory state and system reserve before each cold runtime call, including floating voice, typed chat, individual trials and benchmarks. The estimate is conservative file-size guidance, not a measurement or a guarantee; if capacity is insufficient, Saha refuses locally and leaves the model and previous reports unchanged.
 
-## Build
+## Build from source (independent open-source edition)
+
+Use JDK 17, Gradle 8.10.2, Android SDK 35, pinned NDK 27.3.13750724, CMake ≥3.22, Ninja and unzip. The SDK and NDK must be installed in advance; Bash on Linux/macOS or WSL2 is supported by the script. Run from the repository root:
+
+```sh
+# arm64 phone (default) or use --abi x86_64 for a compatible emulator
+bash scripts/build-local-android.sh --abi arm64-v8a
+# Optional both supported 64-bit architectures
+bash scripts/build-local-android.sh --abi all
+```
+
+The script builds pinned llama.cpp source (verified archive SHA-256), includes its license, and writes `build/local-android/Saha-AI-local-debug.apk`. It creates a separate Android package, `org.saha.ai.local`, labeled **Saha AI (local build)**, signed by your normal local Gradle debug key; the official release app and its data are untouched. The official signed updater is disabled for this package; rebuild and install updates with the same local signing identity. Android must still authorize installation. No official signing key, account credentials, cloud backend or trained model weights are required for local notes/actions/inference. Choose a compatible model from the app or import your own licensed GGUF file. Local inference requires a compatible 64-bit device (native API 28+) with enough free RAM/storage; physical Android model performance remains unverified. Internet is needed once to obtain build dependencies or explicitly download a model. For an offline source build cache Gradle/CMake dependencies in advance; no claim of byte-for-byte reproducibility across platforms.
+
+## Debug checks without native runtime
 Use Android Studio or JDK 17, Gradle 8.10.2, Android SDK 35 and SDK build tools.
 ```sh
 bash tests/run.sh
