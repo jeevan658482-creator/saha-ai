@@ -328,8 +328,34 @@ print("Daily reminder persisted in app and cancel removed the entire series.",fl
 # Timer validation and action catalogue: never launch a real timer during this live regression.
 note("timer 0 seconds",prefer_up=True)
 scroll_until(lambda n:"Use a timer duration such as" in n.get("text","") and n.get("package")=="org.saha.ai")
-tap(scroll_until(matches("Device actions","org.saha.ai"),prefer_up=True))
-wait_for(matches("Show timers","org.saha.ai"))
+# The new shared-theme dashboard can expose a partially clipped navigation
+# row after the nested conversation scroll. Move the exact clickable button
+# into the viewport before tapping; retry once only if the dialog is absent.
+def open_timer_catalogue():
+    w,h=map(int,re.findall(r"(\d+)x(\d+)",adb("shell","wm","size"))[-1])
+    button=lambda n:matches("Device actions","org.saha.ai")(n) and n.get("clickable")=="true" and n.get("class")=="android.widget.Button"
+    for attempt in range(2):
+        target=scroll_until(button,prefer_up=True)
+        for _ in range(4):
+            bounds=list(map(int,re.findall(r"\d+",target.attrib["bounds"])))
+            cy=(bounds[1]+bounds[3])//2
+            if h*.24<cy<h*.76 and bounds[3]-bounds[1]>h*.025:break
+            start=int(h*.5);end=int(max(h*.2,min(h*.8,start+(h*.5-cy))))
+            adb("shell","input","swipe",str(int(w*.92)),str(start),str(int(w*.92)),str(end),"400")
+            target=scroll_until(button,prefer_up=True)
+        print("Device actions button bounds:",target.get("bounds"),flush=True)
+        tap(target)
+        try:
+            wait_for(matches("Show timers","org.saha.ai"),12)
+            return
+        except RuntimeError:
+            # If a catalog dialog is open but the last row is offscreen,
+            # scroll only that list; otherwise retry the exact dashboard button.
+            if visible("Open Calendar","org.saha.ai") is not None:
+                scroll_until(matches("Show timers","org.saha.ai"))
+                return
+            if attempt==1:raise
+open_timer_catalogue()
 tap(wait_for(matches("Set timer","org.saha.ai")))
 wait_for(lambda n:"Requests the countdown in Clock" in n.get("text","") and n.get("package")=="org.saha.ai")
 wait_for(matches("Open Clock","org.saha.ai"))
