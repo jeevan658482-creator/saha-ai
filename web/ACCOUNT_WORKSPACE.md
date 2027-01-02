@@ -23,6 +23,14 @@ Server-side accounts with salted scrypt hashes, 12-hour expiring random sessions
 
 The chat runs explicit deterministic personal commands on the server; replies are labeled Local command. Ordinary questions in local-command mode never call a model. Explicit local AI is available only if the server owner enables it as described below. No external accounts or credentials, notifications, Android synchronization, automatic actions or messaging are enabled. Reminder plans are not browser/device alarms. The APK link is the existing signed Android release, explicitly downloaded by the user; web accounts are separate from Android.
 
+## Account privacy controls
+
+Settings → Export JSON downloads a versioned portable JSON snapshot containing your own notes, shopping, reminders and chat history. No password, password hash, session token or other account records are exported. The downloaded file is unencrypted; protect it and remove it separately when no longer needed. No external upload or automatic export occurs.
+
+Settings → Clear workspace deletes only the signed-in account's saved workspace while keeping its login. Settings → Delete account deletes that account, its saved workspace and all server-side sessions. Both require the current password and the exact typed phrase shown in the dialog, and sign out every session for that account; same-browser tabs clear their DOM on the sign-out broadcast. Other browser contexts will be denied on the next authenticated request and revalidate when visible. There is no recovery or undo. Export first if needed. One account cannot select another account's identity or records for export/deletion.
+
+SQLite row deletion and `secure_delete=ON` are logical deletion and best-effort page clearing, not a guarantee of physical erasure: WAL/journal data, filesystem remnants, snapshots, backups, downloaded copies and logs outside this app may remain. Server operators must establish separate backup retention and purge policy. No public production deployment, password recovery, verified email, or automated backup purge is provided.
+
 ## Optional local AI (disabled by default)
 
 Run a trusted, already-installed llama.cpp server or compatible local implementation on **127.0.0.1**, with a chat model already loaded and its model alias known. The account server never downloads models, uses cloud APIs, or forwards browser credentials. For example (substitute the configured model alias):
@@ -48,4 +56,4 @@ An installed compatible executable can be specified by CHROMIUM_PATH. The web-on
 
 ## Before production
 
-Independent security review, deployment/TLS and reverse-proxy verification, credential recovery/verification and account removal/export, server database backup/restore and encryption policy, robust abuse handling across processes, and load testing remain necessary. The current process-local rate limiter keys by socket address and normalized account digest; behind a loopback reverse proxy it does not identify individual client IPs. No proxy headers are trusted. This foundation uses a single local SQLite process and a small per-account quota; it is not a managed distributed backend. Data is protected by OS file permissions, not encrypted at rest by this application. No production release, external account, billing, Cloudflare change, or user data has been made.
+Independent security review, deployment/TLS and reverse-proxy verification, credential recovery/verification and production account deletion/export review, server database backup/restore and encryption policy, robust abuse handling across processes, and load testing remain necessary. The current process-local rate limiter keys by socket address and normalized account digest; behind a loopback reverse proxy it does not identify individual client IPs. No proxy headers are trusted. This foundation uses a single local SQLite process and a small per-account quota; it is not a managed distributed backend. Data is protected by OS file permissions, not encrypted at rest by this application. No production release, external account, billing, Cloudflare change, or user data has been made.

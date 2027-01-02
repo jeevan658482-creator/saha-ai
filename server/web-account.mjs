@@ -57,7 +57,7 @@ function privateDb(dataDir){
  if(!d.isDirectory()||d.isSymbolicLink()||(d.mode&0o077))throw Error('Database directory must be private (0700), not a symlink.');
  const f=path.join(dir,'workspace.sqlite');try{closeSync(openSync(f,'wx',0o600))}catch(e){if(e.code!=='EEXIST')throw e}
  const st=lstatSync(f);if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o077))throw Error('Database file must be private (0600), not a symlink.');
- const db=new DatabaseSync(f);db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,name TEXT NOT NULL,salt BLOB NOT NULL,password_hash BLOB NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires); CREATE TABLE IF NOT EXISTS workspaces (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,revision INTEGER NOT NULL DEFAULT 0,data TEXT NOT NULL)');
+ const db=new DatabaseSync(f);db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,name TEXT NOT NULL,salt BLOB NOT NULL,password_hash BLOB NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires); CREATE TABLE IF NOT EXISTS workspaces (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,revision INTEGER NOT NULL DEFAULT 0,data TEXT NOT NULL)');
  return db;
 }
 function setCookie(name,t,secure,age=TTL/1000){return name+'='+t+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age+(secure?'; Secure':'')}
@@ -105,6 +105,38 @@ export function createWebApp({dataDir,origin,allowSignup=false,mode='self-hosted
   }
   const u=auth(req);if(!u)fail(401,'Sign in required.');if(!equal(req.headers['x-saha-csrf'],csrf(u.token)))fail(403,'Invalid session request.');
   if(pathname==='/api/logout'){fields(await jsonBody(req),[]);db.prepare('DELETE FROM sessions WHERE token=?').run(hash(u.token));reply(res,200,{authenticated:false,...config},{'Set-Cookie':setCookie(name,'',secure,0)});return}
+  if(pathname==='/api/export'){
+   fields(await jsonBody(req),[]);const live=auth(req);if(!live||live.id!==u.id)fail(401,'Sign in required.');
+   const row=db.prepare('SELECT data FROM workspaces WHERE user_id=?').get(u.id);
+   if(!row)fail(401,'Sign in required.');
+   reply(res,200,{format:'saha-web-workspace',version:1,exportedAt:new Date().toISOString(),workspace:JSON.parse(row.data)},{'Content-Disposition':'attachment; filename="saha-workspace.json"'});return;
+  }
+  if(pathname==='/api/erase'){
+   const b=fields(await jsonBody(req),['scope','confirmation','password']);
+   const phrase=b.scope==='workspace'?'CLEAR MY WORKSPACE':b.scope==='account'?'DELETE MY ACCOUNT':null;
+   if(!phrase||b.confirmation!==phrase)fail(400,'Type the exact confirmation phrase.');
+   const pass=password(b.password,false);
+   lim.take('erase-ip:'+req.socket.remoteAddress,12);lim.take('erase-account:'+u.id,6);
+   const credentials=db.prepare('SELECT salt,password_hash FROM users WHERE id=?').get(u.id);
+   if(!credentials)fail(401,'Sign in required.');
+   const derived=await lim.derive(pass,Buffer.from(credentials.salt));
+   if(!timingSafeEqual(derived,Buffer.from(credentials.password_hash)))fail(403,'Password did not match. Nothing was deleted.');
+   // Re-check the original session after slow password verification.
+   const live=auth(req);if(!live||live.id!==u.id)fail(401,'Sign in required.');
+   if(res.destroyed)return;
+   db.exec('BEGIN IMMEDIATE');
+   try{
+    if(b.scope==='account'){
+     if(db.prepare('DELETE FROM users WHERE id=?').run(u.id).changes!==1)fail(401,'Sign in required.');
+     // Foreign keys cascade to workspace and every session.
+    }else{
+     if(db.prepare('UPDATE workspaces SET revision=revision+1,data=? WHERE user_id=?').run(JSON.stringify(empty()),u.id).changes!==1)fail(401,'Sign in required.');
+     db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+    }
+    db.exec('COMMIT');
+   }catch(e){db.exec('ROLLBACK');throw e}
+   reply(res,200,{authenticated:false,erased:b.scope,...config},{'Set-Cookie':setCookie(name,'',secure,0)});return;
+  }
   if(pathname==='/api/action'){
    const b=fields(await jsonBody(req),['revision','action']),fresh=auth(req);if(!fresh||fresh.id!==u.id)fail(401,'Sign in required.');
    if(!Number.isSafeInteger(b.revision)||b.revision<0)fail(400,'Invalid revision.');

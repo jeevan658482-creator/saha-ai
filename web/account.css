@@ -3,3 +3,5 @@
 
 .composer-row{flex-wrap:wrap}
 .composer-row [hidden]{display:none!important}
+
+.privacy-panel{padding:1rem}.privacy-panel>p{margin:.4rem 0 1rem;color:var(--muted)}.danger{border:1px solid #c74b4b!important}.dialog #erase-form{display:grid;gap:1rem;width:100%;margin:.5rem 0}.dialog #erase-form .field{width:100%;box-sizing:border-box}
