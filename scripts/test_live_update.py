@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==28,"old version installed"
+assert version()==29,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -124,9 +124,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=29:time.sleep(2)
-assert version()==29,"new version installed through app"
-print("Installed version 29 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=30:time.sleep(2)
+assert version()==30,"new version installed through app"
+print("Installed version 30 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -270,6 +270,35 @@ found=wait_for(lambda n:"Shopping: 1 kg carrot" in n.get("text","") and "Reminde
 assert "natural-command-marker" not in found.get("text","")
 tap(wait_for(matches("Close","org.saha.ai")));tap(wait_for(matches("Close","org.saha.ai")))
 print("Typed and dialog private memory search found shopping quantity and reminder only.",flush=True)
+# Separate synthetic reminder: exercise the actual edit UI; leave shopping snapshot intact.
+note("remind me tomorrow at 19:10 to synthetic edit original",prefer_up=True)
+tap(scroll_until(matches("Memories","org.saha.ai"),prefer_up=True))
+tap(wait_for(matches("Manage items","org.saha.ai")))
+tap(wait_for(matches("Reminders","org.saha.ai")))
+wait_for(matches("Manage reminders","org.saha.ai"))
+old=wait_for(lambda n:"19:10" in n.get("text","") and "synthetic edit original" in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(old)
+wait_for(matches("Selected reminder","org.saha.ai"))
+tap(wait_for(matches("Edit reminder","org.saha.ai")))
+wait_for(matches("Edit local reminder","org.saha.ai"))
+f=wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("text")=="synthetic edit original" and n.get("package")=="org.saha.ai")
+tap(f);adb("shell","input","keyevent","KEYCODE_MOVE_END",*["KEYCODE_DEL"]*len("synthetic edit original"))
+adb("shell","input","text","synthetic%sedit%supdated")
+wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("text")=="synthetic edit updated" and n.get("package")=="org.saha.ai")
+f=wait_for(lambda n:n.get("class")=="android.widget.EditText" and re.fullmatch(r"\d{4}-\d{2}-\d{2} 19:10",n.get("text","")) is not None and n.get("package")=="org.saha.ai")
+edited_time=f.get("text","")[:-5]+"19:25"
+tap(f);adb("shell","input","keyevent","KEYCODE_MOVE_END",*["KEYCODE_DEL"]*5)
+adb("shell","input","text","19:25")
+wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("text")==edited_time and n.get("package")=="org.saha.ai")
+if "mInputShown=true" in adb("shell","dumpsys","input_method"):adb("shell","input","keyevent","KEYCODE_BACK")
+tap(wait_for(matches("Save changes","org.saha.ai")))
+wait_for(matches("Manage reminders","org.saha.ai"))
+wait_for(lambda n:edited_time in n.get("text","") and "synthetic edit updated" in n.get("text","") and n.get("package")=="org.saha.ai")
+assert not any("synthetic edit original" in n.get("text","") for n in nodes())
+wait_for(lambda n:"Shopping list (saved at scheduling time):" in n.get("text","") and "1 kg carrot" in n.get("text","") and n.get("package")=="org.saha.ai")
+tap(wait_for(matches("Close","org.saha.ai")))
+print("Edited selected reminder time and text in app; unrelated shopping reminder retained.",flush=True)
+
 # A model budget is a planning preference independent from the runtime and imported file.
 tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
 tap(wait_for(matches("Local engine","org.saha.ai")))
@@ -357,4 +386,4 @@ wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
 tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
 wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Saved engine report screen honestly shows no completed run.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 28 -> 29; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary private memory search separate RAM model profile and explicit private model import")
+print("SAHA_LIVE_UPDATE_PASS version 29 -> 30; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary private memory search separate RAM model profile explicit private model import and exact reminder edit")
