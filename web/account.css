@@ -1,2 +1,5 @@
 #auth-form{display:grid;gap:16px}
 #auth-form>.btn{margin-top:4px}
+
+.composer-row{flex-wrap:wrap}
+.composer-row [hidden]{display:none!important}
