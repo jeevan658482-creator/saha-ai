@@ -224,6 +224,17 @@ class CoreTest {
         check(org.saha.ai.core.LocalEngineCandidate.preferred("unknown")==org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP,"invalid stored trial preference safe");
         check(org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP.displayLabel().contains("Recommended"),"recommendation visible");
         check(!org.saha.ai.core.LocalEngineCandidate.MLC_LLM.recommended(),"alternatives remain available");
+        var fit=org.saha.ai.core.InferenceMemory.assess(1_915_305_312L,8_000_000_000L,5_500_000_000L,500_000_000L,false,true);
+        check(fit.allowed()&&fit.estimatedBytes()==3_958_610_624L&&fit.reserveBytes()==1_000_000_000L,"3B file has estimated memory and system reserve");
+        check(!org.saha.ai.core.InferenceMemory.assess(1_915_305_312L,8_000_000_000L,4_500_000_000L,500_000_000L,false,true).allowed(),"refuses when available RAM falls below estimate even on 8GB phone");
+        check(!org.saha.ai.core.InferenceMemory.assess(1_000_000L,8_000_000_000L,7_000_000_000L,500_000_000L,true,true).allowed(),"Android low memory takes precedence");
+        check(!org.saha.ai.core.InferenceMemory.assess(1_000_000L,8_000_000_000L,7_000_000_000L,500_000_000L,false,false).allowed(),"32 bit not allowed");
+        check(!org.saha.ai.core.InferenceMemory.assess(1_000_000L,4_000_000_000L,5_000_000_000L,500_000_000L,false,true).allowed(),"invalid RAM readings rejected");
+        check(!org.saha.ai.core.InferenceMemory.assess(1_000_000L,4_000_000_000L,900_000_000L,-1,false,true).allowed(),"unknown threshold rejected");
+        check(org.saha.ai.core.InferenceMemory.assess(1_000_000L,2_000_000_000L,800_000_000L,256_000_000L,false,true).allowed(),"tiny model uses appropriately small estimate");
+        check(!org.saha.ai.core.InferenceMemory.assess(1_000_000L,2_000_000_000L,400_000_000L,350_000_000L,false,true).allowed(),"Android threshold reserve respected even for small models");
+        check(!org.saha.ai.core.InferenceMemory.assess(0,8_000_000_000L,7_000_000_000L,500_000_000L,false,true).allowed(),"missing model refused");
+        check(!org.saha.ai.core.InferenceMemory.assess(Long.MAX_VALUE,8_000_000_000L,7_000_000_000L,500_000_000L,false,true).allowed(),"oversize input cannot overflow estimate");
         var light=org.saha.ai.core.LocalModelProfile.LIGHTWEIGHT;
         var balanced=org.saha.ai.core.LocalModelProfile.RECOMMENDED;
         var advancedModel=org.saha.ai.core.LocalModelProfile.ADVANCED;

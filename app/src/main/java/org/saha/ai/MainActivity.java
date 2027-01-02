@@ -380,10 +380,10 @@ public class MainActivity extends Activity {
             String output;boolean answered=false;
             try{
                 if(localChatCancelled)throw new IllegalStateException("Cancelled");
-                output=liteRt?LiteRtTrialRuntime.infer(modelDirectory(true),importedModel(true),getCacheDir(),context.prompt())
-                    :LlamaTrialNative.infer(modelDirectory(false),importedModel(false),context.prompt());
+                output=LocalInference.run(this,liteRt,modelDirectory(liteRt),importedModel(liteRt),context.prompt());
                 answered=true;
-            }catch(Exception|LinkageError ex){output="Local AI failed. Check the model, available memory and runtime. No remote provider was contacted.";}
+            }catch(LocalInference.MemoryRefusal refusal){output=refusal.getMessage();}
+            catch(Exception|LinkageError ex){output="Local AI failed. Check the model, available memory and runtime. No remote provider was contacted.";}
             String reply=output;boolean success=answered;
             runOnUiThread(()->{
                 if(isDestroyed())return;
@@ -1083,10 +1083,10 @@ public class MainActivity extends Activity {
                 String result;
                 long started=SystemClock.elapsedRealtime();
                 try{
-                    result=liteRt?LiteRtTrialRuntime.infer(modelDirectory(true),importedModel(true),getCacheDir(),input)
-                        :LlamaTrialNative.infer(modelDirectory(false),importedModel(false),input);
+                    result=LocalInference.run(this,liteRt,modelDirectory(liteRt),importedModel(liteRt),input);
                     result+="\n\nTotal cold trial time: "+String.format(java.util.Locale.ROOT,"%.1f",(SystemClock.elapsedRealtime()-started)/1000.0)+" s";
                 }
+                catch(LocalInference.MemoryRefusal refusal){result=refusal.getMessage();}
                 catch(Exception|LinkageError e){result="Local trial failed or was cancelled. No remote provider was contacted.";}
                 final String output=result;runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())response.setText(output);});
             },()->cancelNative(liteRt));
@@ -1140,17 +1140,24 @@ public class MainActivity extends Activity {
                 localTask=LocalJobs.submit(localTrialWorker,this,()->{
                     try{
                         File model=importedModel(liteRt);long bytes=model.length();
+                        LocalInference.requireCapacity(this,model);
                         String fingerprint=EngineBenchmark.fingerprint(model,stop::get);
-                        var results=EngineBenchmark.run(q->liteRt
-                            ?LiteRtTrialRuntime.infer(modelDirectory(true),model,getCacheDir(),q)
-                            :LlamaTrialNative.infer(modelDirectory(false),model,q),
-                            SystemClock::elapsedRealtime,stop::get);
+                        java.util.concurrent.atomic.AtomicReference<String> memoryRefusal=new java.util.concurrent.atomic.AtomicReference<>();
+                        var results=EngineBenchmark.run(q->{
+                            try{return LocalInference.run(this,liteRt,modelDirectory(liteRt),model,q);}
+                            catch(LocalInference.MemoryRefusal refusal){memoryRefusal.set(refusal.getMessage());throw refusal;}
+                        },SystemClock::elapsedRealtime,()->stop.get()||memoryRefusal.get()!=null);
+                        if(memoryRefusal.get()!=null){
+                            String message=memoryRefusal.get()+" Benchmark stopped; previous report unchanged.";
+                            runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(message);});return;
+                        }
                         String report="Timestamp: "+java.time.Instant.now()+"; "+(liteRt?"LiteRT-LM":"llama.cpp")+"\nDevice: "+Build.MANUFACTURER+" "+Build.MODEL+"; Android "+Build.VERSION.RELEASE+"; model file: "+bytes+" bytes.\nModel SHA-256: "+fingerprint+"\n"+EngineBenchmark.report(results);
                         boolean completed=!stop.get()&&results.size()==EngineBenchmark.prompts().size();
                         boolean saved=benchmarkReports().saveCompleted(liteRt,report,completed);
                         String result=(completed?(saved?"Report saved locally.\n":"Report could not be saved.\n"):"Partial run not saved.\n")+report;
                         runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(result);});
-                    }catch(Exception failure){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(stop.get()?"Benchmark stopped; previous report unchanged.":"Could not identify the model or save the benchmark; previous report unchanged.");});}
+                    }catch(LocalInference.MemoryRefusal refusal){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(refusal.getMessage()+" Previous report unchanged.");});}
+                    catch(Exception failure){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())output.setText(stop.get()?"Benchmark stopped; previous report unchanged.":"Could not identify the model or save the benchmark; previous report unchanged.");});}
                 },()->{stop.set(true);cancelNative(liteRt);});
                 if(localTask==null)output.setText("Another local task is in progress.");
             });

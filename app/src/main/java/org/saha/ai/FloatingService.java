@@ -161,8 +161,9 @@ public class FloatingService extends Service implements RecognitionListener {
         Future<?> job=LocalJobs.submit(localWorker,this,()->{
             String answer;try{
                 if(localCancelled)throw new IllegalStateException("Cancelled");
-                answer=liteRt?LiteRtTrialRuntime.infer(directory,model,getCacheDir(),question):LlamaTrialNative.infer(directory,model,question);
-            }catch(Exception|LinkageError e){answer="Local AI could not answer. Check the imported model and available memory.";}
+                answer=LocalInference.run(this,liteRt,directory,model,question);
+            }catch(LocalInference.MemoryRefusal refusal){answer=refusal.getMessage();}
+            catch(Exception|LinkageError e){answer="Local AI could not answer. Check the imported model and available memory.";}
             final String result=answer;
             main.post(()->{
                 if(destroyed)return;
