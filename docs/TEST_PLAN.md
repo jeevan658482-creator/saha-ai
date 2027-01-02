@@ -1,9 +1,13 @@
 # Saha AI validation checklist
 
-Development builds are not yet a verified release. Automated tests cover deterministic routing, reminder time calculations, command safety and mock server policy. The Android compiler and signing checks do not prove the permission, voice or overlay experience on a real device.
+Public signed development releases exist; emulator and native synthetic checks do not prove the permission, voice, overlay or trained-model experience on a physical phone. Check the [release readiness checkpoint](ROADMAP.md#release-readiness-checkpoint-january-2-2027) for the latest evidence.
 
 ## Physical Android testing (deferred until owner chooses)
-Use a clean test profile with no private messages. Install the same-signer dev APK from the project owner or extract the ZIP. GitHub Actions artifacts use a runner debug key and may require a fresh install, so do not replace an installed app with a differently signed build.
+Use a clean test profile with synthetic notes and no private messages. On an existing official Saha installation, open the in-app Check for updates control, review the version, and approve Android's update installer. No new manual APK download should be necessary. Do not uninstall the app to update it. For a fresh installation use the official signed release; GitHub Actions debug artifacts or independently built packages are not interchangeable with it. Start with the no-model checks below.
+
+### Optional local AI test (after no-model checks)
+
+Open Dashboard → Local model setup, review the preselected Qwen2.5 model (about 0.92 GB), storage and network, then explicitly confirm only on an allowed network. Select the compatible runtime separately and ask a short known-answer English question using Ask local. Verify no remote fallback, and record answer correctness, cold response duration and sampled app PSS from the diagnostic. PSS describes the whole app process and may miss short-lived peaks; it is not model-only memory. Repeat only when device capacity allows; cancel if necessary. Do not upload private chat history, model files, or raw personal data when reporting results.
 
 | Test | Expected result |
 | --- | --- |
@@ -26,7 +30,7 @@ Use a clean test profile with no private messages. Install the same-signer dev A
 | Disconnect AI endpoint | Questions report not connected; notes/reminders still work |
 | Use test HTTPS endpoint with synthetic input | Only explicit ask AI text sent; secrets encrypted; no automatic history |
 | Provider quota error or timeout | Explain limit/error, no fallback |
-| Clear local notes and shopping | Explicit confirmation before removal, reminders untouched |
+| Clear local notes and shopping | Explicit confirmation before removal, reminders untouched |\n| Update official app with one synthetic saved note | New version installed via Android approval; note retained |\n| Daily reminder and explicit Clock timer | Cancel the daily series; invalid timer starts nothing |\n| Download review, then cancel | Model file unchanged; no download or activation |\n| Local AI diagnostic after explicit compatible model setup | Known answer checked, cold timing and sampled app PSS recorded locally |
 
 ## Release gating
 - Real Android permission, overlay, notification and battery/OEM validation.
