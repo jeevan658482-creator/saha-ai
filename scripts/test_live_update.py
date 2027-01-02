@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==24,"old version installed"
+assert version()==25,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -124,9 +124,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=25:time.sleep(2)
-assert version()==25,"new version installed through app"
-print("Installed version 25 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=26:time.sleep(2)
+assert version()==26,"new version installed through app"
+print("Installed version 26 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -254,6 +254,22 @@ record=wait_for(lambda n:"Shopping list (saved at scheduling time):" in n.get("t
 assert "natural-command-marker" not in record.get("text","")
 print("Dated shopping reminder saved exact quantity and excluded unrelated note.",flush=True)
 tap(wait_for(matches("Close","org.saha.ai")))
+# Search only synthetic on-device shopping and scheduled reminder records.
+note("find memory carrot",prefer_up=True)
+typed=scroll_until(lambda n:"Shopping: 1 kg carrot" in n.get("text","") and "Reminder:" in n.get("text","") and "1 kg carrot" in n.get("text","") and n.get("package")=="org.saha.ai",prefer_up=True)
+assert "natural-command-marker" not in typed.get("text","")
+tap(scroll_until(matches("Memories","org.saha.ai"),prefer_up=True))
+tap(wait_for(matches("Search private memory","org.saha.ai")))
+q=wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai")
+tap(q);adb("shell","input","text","carrot")
+wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("text")=="carrot" and n.get("package")=="org.saha.ai")
+if "mInputShown=true" in adb("shell","dumpsys","input_method"):adb("shell","input","keyevent","KEYCODE_BACK")
+tap(wait_for(matches("Search","org.saha.ai")))
+wait_for(lambda n:"2 local matches; showing 2" in n.get("text","") and n.get("package")=="org.saha.ai")
+found=wait_for(lambda n:"Shopping: 1 kg carrot" in n.get("text","") and "Reminder:" in n.get("text","") and "1 kg carrot" in n.get("text","") and n.get("package")=="org.saha.ai")
+assert "natural-command-marker" not in found.get("text","")
+tap(wait_for(matches("Close","org.saha.ai")));tap(wait_for(matches("Close","org.saha.ai")))
+print("Typed and dialog private memory search found shopping quantity and reminder only.",flush=True)
 
 tap(scroll_until(matches("Connections","org.saha.ai"),prefer_up=True))
 wait_for(lambda n:"Device pairing • Not connected" in n.get("text","") and n.get("package")=="org.saha.ai")
@@ -321,4 +337,4 @@ wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
 tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
 wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Saved engine report screen honestly shows no completed run.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 24 -> 25; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot and voice draft consent boundary")
+print("SAHA_LIVE_UPDATE_PASS version 25 -> 26; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot voice draft consent boundary and private memory search")
