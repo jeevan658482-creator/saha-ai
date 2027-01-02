@@ -73,7 +73,9 @@ public final class CommandEngine {
         }
         String lower = text.toLowerCase(Locale.ROOT);
         if(lower.equals("help")||lower.equals("commands")||lower.equals("ಸಹಾಯ"))
-            return "Try: note buy milk; shopping list; read notes; find memory milk; remind me tomorrow at 16:20 to meeting; remind me tomorrow at 18:00 to read shopping list; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; search web <query>; search maps <place>; dial <number>; draft email subject | message; draft SMS <message>; ask AI a question (only when connected).";
+            return "Try: calculate 17 + 26; calculate 15% off 240; note buy milk; shopping list; read notes; find memory milk; remind me tomorrow at 16:20 to meeting; remind me tomorrow at 18:00 to read shopping list; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; search web <query>; search maps <place>; dial <number>; draft email subject | message; draft SMS <message>; ask AI a question (only when connected).";
+        String calculation=OfflineCalculator.command(text);
+        if(calculation!=null)return calculation;
         if(lower.equals("find memory")||text.equals("ನೆನಪು ಹುಡುಕು"))return "What saved memory should I find?";
         if(lower.startsWith("find memory ")||text.startsWith("ನೆನಪು ಹುಡುಕು ")){
             String query=text.substring(text.startsWith("ನೆನಪು ಹುಡುಕು ")?"ನೆನಪು ಹುಡುಕು ".length():"find memory ".length()).trim();

@@ -415,6 +415,9 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"Compare local engine quality"),"benchmark entry point");
                 command(a,"please take a note: "+note);check(hasText(a,"I noted: "+note),"natural note command saved and confirmed");
                 command(a,"read notes");check(hasText(a,note),"note recalled");
+                command(a,"calculate 15% off 240");check(hasText(a,"Result: 204"),"real typed offline calculator correct");
+                command(a,"calculate 1/3");check(hasText(a,"Approximate result: 0.333333333333"),"rounded result disclosed");
+                command(a,"calculate 1/0");check(hasText(a,"Cannot divide by zero"),"invalid calculation rejected without model");
                 command(a,"ask ai synthetic question");check(hasText(a,"AI is not connected"),"AI disabled by default");
                 command(a,"ask local");check(hasText(a,"Enter a question after ask local"),"explicit local question requires text");
                 var worker=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -459,6 +462,7 @@ public class SahaSmokeRunner extends Instrumentation {
             clickActive("Choose model profile (RAM)",false);
             awaitActive(n->"Model profile and device capacity".equals(String.valueOf(n.getText())),"profile dialog title");
             check(awaitActive(n->String.valueOf(n.getText()).contains("English-first model evaluation")&&String.valueOf(n.getText()).contains("Suggested budget:"),"capacity and English-first guidance")!=null,"capacity guidance displayed");
+            check(awaitActive(n->String.valueOf(n.getText()).contains("Primary default candidate: Qwen2.5")&&String.valueOf(n.getText()).contains("not activated"),"provisional primary candidate guidance")!=null,"candidate approval boundary shown");
             clickActive("Close",false);
             waitForIdleSync();
             check(reopened.clear()&&reopened.sessions().isEmpty(),"explicit chat clear works");

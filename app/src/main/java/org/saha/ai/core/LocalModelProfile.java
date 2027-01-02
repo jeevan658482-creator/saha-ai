@@ -25,6 +25,8 @@ public enum LocalModelProfile {
         this.label=label;this.minGb=minGb;this.maxGb=maxGb;this.estimatedFileBytes=estimatedFileBytes;
         this.candidate=candidate;this.source=source;
     }
+    /** Advisory recommendation only; approval and physical testing are needed before any future default activation. */
+    public static String primaryDefaultCandidate(){return "Primary default candidate: Qwen2.5-1.5B-Instruct Q3_K_M (pending owner approval and phone testing; not activated).";}
     public String label(){return label;}
     public String budgetLabel(){return label+" • "+minGb+"–"+maxGb+" GB app RAM target";}
     public long maxRamBytes(){return maxGb*GB;}

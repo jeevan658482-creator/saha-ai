@@ -943,6 +943,7 @@ public class MainActivity extends Activity {
         body.addView(text("English-first model evaluation. Estimated additional app RAM targets, not measured usage or hard limits.\n"+
             "Total RAM: "+capacityGb(cap.totalRam())+"\nAvailable now: "+capacityGb(cap.availableRam())+"\nPrivate storage free: "+capacityGb(cap.freeStorage())+
             "\nSystem RAM reserve: "+capacityGb(cap.reserve())+"\nSuggested budget: "+(suggested==null?"None fits current capacity":suggested.label())+
+            "\n"+LocalModelProfile.primaryDefaultCandidate()+
             "\nCurrent import limit: 2 GiB per model. No model is bundled or downloaded. Engine and imported file do not change when you save a profile.",14,INK));
         TextView selectedLabel=text("Saved profile: "+(prefs.selected()==null?"Not selected":prefs.selected().label()),14,INK);body.addView(selectedLabel);
         for(LocalModelProfile profile:LocalModelProfile.values()){
