@@ -323,9 +323,9 @@ print("Daily reminder persisted in app and cancel removed the entire series.",fl
 
 # Real deterministic arithmetic is a device command, not a model request.
 note("calculate 17 plus 26",prefer_up=True)
-wait_for(lambda n:"Result: 43" in n.get("text","") and n.get("package")=="org.saha.ai")
+scroll_until(lambda n:"Result: 43" in n.get("text","") and n.get("package")=="org.saha.ai")
 note("calculate 1 divided by 3",prefer_up=True)
-wait_for(lambda n:"Approximate result: 0.333333333333" in n.get("text","") and n.get("package")=="org.saha.ai")
+scroll_until(lambda n:"Approximate result: 0.333333333333" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Offline calculator returned exact and clearly approximate answers in the actual app.",flush=True)
 
 # A model budget is a planning preference independent from the runtime and imported file.
