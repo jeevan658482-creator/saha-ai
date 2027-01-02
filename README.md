@@ -95,3 +95,6 @@ Say or type “remind me tomorrow at 18:00 to read shopping list” (or use mult
 
 ### In-app voice draft
 Tap Dictate to draft to use Android's available on-device recognition and the selected voice language. This only appends recognized text to the editable composer; it never runs a command, sends a message, or submits an AI request by itself. Cancel dictation, leaving the screen, an error, or a 30-second timeout ends capture; late callbacks are ignored. Existing text is preserved on cancellation or invalid input. No remote recognition fallback; microphone permission is optional. Real-device speech quality remains unverified.
+
+### Find saved memory
+Memories → Search private memory searches local notes, shopping and pending reminder text. Use `find memory carrots` or `ನೆನಪು ಹುಡುಕು ಹಾಲು` from typed or floating commands. Search is literal and case/Unicode-normalized, requires every term in the same record, shows categorized complete results (up to 12 in the dialog, up to 3 in read-back) and clearly reports additional matches. No AI provider or network is contacted; search never edits, exports, or deletes any record.

@@ -451,6 +451,15 @@ class CoreTest {
             try{org.saha.ai.core.VoiceDraft.append("existing",bad);throw new AssertionError("invalid dictation accepted");}
             catch(IllegalArgumentException expected){check(true,"empty/oversized dictation rejected");}
         }
+        var memory=org.saha.ai.core.MemorySearch.search("CARROT 1",List.of("carrot","1 kg"),List.of("Carrot 1 kg","Carrot 1 packet"),List.of("tomorrow 18:00 carrot 1 kg"),2);
+        check(memory.total()==3&&memory.hits().size()==2&&memory.hits().get(0).category().equals("Shopping"),"matching terms must be in same record; exact count and limit");
+        check(memory.display().contains("Carrot 1 kg")&&memory.shortReadback().contains("remaining matches"),"exact saved quantity and explicit omitted count");
+        check(org.saha.ai.core.MemorySearch.search("ಹಾಲು",List.of("ಹಾಲು 1 litre"),List.of("carrot"),List.of(),12).total()==1,"Kannada literal memory search");
+        check(org.saha.ai.core.MemorySearch.search(".*",List.of("ordinary note"),List.of(),List.of(),12).total()==0,"regex is not executed");
+        try{org.saha.ai.core.MemorySearch.search(" ",List.of(),List.of(),List.of(),12);throw new AssertionError("blank query accepted");}catch(IllegalArgumentException expected){check(true,"blank memory query rejected");}
+        check(shoppingReminders.handle("find memory carrot").contains("carrot 1 kg"),"explicit memory command returns local saved quantity");
+        check(shoppingReminders.handle("find memory missing").equals("No saved memory matches that query."),"no match reported honestly");
+        check(shoppingReminders.handle("ನೆನಪು ಹುಡುಕು tomato").contains("tomato 2 kg"),"Kannada alias searches local memory");
         System.out.println(testCount+" core checks passed.");
     }
 }
