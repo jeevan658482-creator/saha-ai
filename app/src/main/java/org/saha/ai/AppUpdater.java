@@ -28,6 +28,7 @@ final class AppUpdater implements AutoCloseable {
     boolean available(){return UpdatePolicy.APP.equals(activity.getPackageName());}
     private void ui(Runnable r){activity.runOnUiThread(()->{if(!closed&&!activity.isFinishing()&&!activity.isDestroyed())r.run();});}
     private void say(String t){Toast.makeText(activity,t,Toast.LENGTH_LONG).show();}
+    boolean isBusy(){return busy;}
     void check(boolean manual){
         if(!available()||closed)return;
         if(busy){if(manual)say("Update check running.");return;}

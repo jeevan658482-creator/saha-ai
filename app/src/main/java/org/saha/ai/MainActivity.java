@@ -42,7 +42,31 @@ public class MainActivity extends Activity {
     private boolean chatBusy;
     private volatile boolean localChatCancelled;
     private Boolean localChatLiteRt;
-    private final int INK=0xff16332e, MUTED=0xff47675f, ACCENT=0xff316d66;
+    private boolean darkTheme;
+    private int INK,MUTED,ACCENT,BG,PANEL,SUBTLE,EDGE,USER_BUBBLE,PRIMARY_TEXT;
+    private boolean themeSwitchPending;
+    private record ThemeDraft(String input,String result){}
+    private void configurePalette(){
+        darkTheme=getSharedPreferences("saha_ui",MODE_PRIVATE).getBoolean("dark",false);
+        INK=darkTheme?0xfff0f5f4:0xff182b24; MUTED=darkTheme?0xff9eafb5:0xff526a60;
+        ACCENT=darkTheme?0xff9ce6c8:0xff176d52; BG=darkTheme?0xff0c1115:0xfff7faf8;
+        PANEL=darkTheme?0xff131b21:0xffffffff; SUBTLE=darkTheme?0xff19232b:0xffedf3ef;
+        EDGE=darkTheme?0xff2b3942:0xffdce6e1; USER_BUBBLE=darkTheme?0xff224136:0xffe0f0e5;
+        PRIMARY_TEXT=darkTheme?0xff0c2f26:0xffffffff;
+    }
+    private void switchTheme(){
+        if(chatBusy||composerRecognizer!=null||backupBusy||activeLan!=null||(localTask!=null&&!localTask.isDone())||dispatcher.isBusy()||updater.isBusy()){
+            Toast.makeText(this,"Wait for the current operation before switching theme.",Toast.LENGTH_SHORT).show();return;
+        }
+        if(!getSharedPreferences("saha_ui",MODE_PRIVATE).edit().putBoolean("dark",!darkTheme).commit()){
+            Toast.makeText(this,"Could not save theme preference.",Toast.LENGTH_SHORT).show();return;
+        }
+        themeSwitchPending=true;recreate();
+    }
+    @Override public Object onRetainNonConfigurationInstance(){
+        if(!themeSwitchPending||composerInput==null||composerResult==null)return null;
+        return new ThemeDraft(composerInput.getText().toString(),composerResult.getText().toString());
+    }
     private final ExecutorService localTrialWorker=Executors.newSingleThreadExecutor();
     private Future<?> localTask;
     private static final int PICK_GGUF=402,PICK_LITERT=403,EXPORT_MEMORY=404,IMPORT_MEMORY=405,EXPORT_PAIRED=406,IMPORT_PAIRED=407;
@@ -56,6 +80,7 @@ public class MainActivity extends Activity {
     private void cancelTrial(boolean liteRt){LocalJobs.cancel(this);}
     private void cancelNative(boolean liteRt){if(liteRt)LiteRtTrialRuntime.cancel();else LlamaTrialNative.cancel();}
     @Override public void onCreate(Bundle state) {
+        configurePalette();setTheme(darkTheme?R.style.AppThemeDark:R.style.AppTheme);
         super.onCreate(state);
         ReminderReceiver.ensureChannel(this);
         engine = new CommandEngine(new LocalStore(this),
@@ -73,9 +98,13 @@ public class MainActivity extends Activity {
             }
             return insets;
         });
-        root.setBackgroundColor(0xffedf4f0);
-        TextView title = text("Saha AI",32,INK); title.setTypeface(null,android.graphics.Typeface.BOLD);
-        root.addView(title);
+        root.setBackgroundColor(BG);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text("Saha AI",30,INK); title.setTypeface(null,android.graphics.Typeface.BOLD);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button themeButton=new Button(this);themeButton.setText(darkTheme?"Switch to light theme":"Switch to dark theme");styleButton(themeButton,false);themeButton.setOnClickListener(v->switchTheme());header.addView(themeButton,new LinearLayout.LayoutParams(-2,-2));
+        root.addView(header);
         root.addView(text("Your private assistant workspace",14,MUTED));
         LinearLayout workspace=card(root);
         connectionStatus=text("",14,MUTED);workspace.addView(connectionStatus);
@@ -95,13 +124,13 @@ public class MainActivity extends Activity {
         chatTitle=text("",20,INK);chatTitle.setTypeface(null,android.graphics.Typeface.BOLD);conversation.addView(chatTitle);
         chatMessages=new LinearLayout(this);chatMessages.setOrientation(LinearLayout.VERTICAL);
         historyScroll=new ScrollView(this);
-        historyScroll.setBackground(shape(0xfff5f8f6,0xffe3ece7,14));
+        historyScroll.setBackground(shape(SUBTLE,EDGE,14));
         historyScroll.addView(chatMessages);
         conversation.addView(historyScroll,new LinearLayout.LayoutParams(-1,dp(210)));
         refreshChat();
         EditText command=new EditText(this);composerInput=command;command.setHint("Type a question or command…");
         command.setMaxLines(4);command.setTextColor(INK);command.setHintTextColor(MUTED);command.setPadding(dp(12),dp(10),dp(12),dp(10));
-        command.setBackground(shape(0xfff7faf8,0xffc7ddd2,12));
+        command.setBackground(shape(PANEL,EDGE,12));
         LinearLayout.LayoutParams inputParams=new LinearLayout.LayoutParams(-1,-2);inputParams.topMargin=dp(10);conversation.addView(command,inputParams);
         LinearLayout microphone=new LinearLayout(this);microphone.setOrientation(LinearLayout.HORIZONTAL);
         navButton(microphone,"Dictate to draft",this::startComposerDictation);
@@ -109,7 +138,7 @@ public class MainActivity extends Activity {
         conversation.addView(microphone);
         composerVoiceStatus=text("Voice input fills the editable draft only; review before running or asking AI.",12,MUTED);
         conversation.addView(composerVoiceStatus);
-        TextView result=text("",15,INK);composerResult=result;result.setTextIsSelectable(true);result.setBackground(shape(0xfff0f5f2,0xffe0e9e3,10));
+        TextView result=text("",15,INK);composerResult=result;result.setTextIsSelectable(true);result.setBackground(shape(SUBTLE,EDGE,10));
         CheckBox shareHistory=new CheckBox(this);historyConsent=shareHistory;shareHistory.setText("Include recent AI turns in this request");shareHistory.setChecked(false);
         conversation.addView(shareHistory);
         CheckBox localHistory=new CheckBox(this);localHistoryConsent=localHistory;localHistory.setText("Include recent local AI turns (local only)");localHistory.setChecked(false);conversation.addView(localHistory);
@@ -204,7 +233,14 @@ public class MainActivity extends Activity {
         button(advanced,"AI connection settings (HTTPS)",this::connectionDialog);
         updater=new AppUpdater(this);
         if(updater.available())button(voiceCard,"Check for updates",()->updater.check(true));
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);root.setFocusableInTouchMode(true);scroll.addView(root); setContentView(scroll);root.requestFocus();
+        LinearLayout sectionNav=new LinearLayout(this);sectionNav.setOrientation(LinearLayout.HORIZONTAL);
+        navButton(sectionNav,"Dashboard",()->scroll.smoothScrollTo(0,workspace.getTop()));
+        navButton(sectionNav,"Chat",()->scroll.smoothScrollTo(0,conversation.getTop()));
+        navButton(sectionNav,"Assistant controls",()->scroll.smoothScrollTo(0,voiceCard.getTop()));
+        root.addView(sectionNav,2);
+        scroll.setFillViewport(true);root.setFocusableInTouchMode(true);scroll.addView(root);setContentView(scroll);root.requestFocus();
+        Object prior=getLastNonConfigurationInstance();
+        if(prior instanceof ThemeDraft draft){command.setText(draft.input());result.setText(draft.result());}
         updater.check(false);
     }
     private void voiceDraftStatus(String value){if(composerVoiceStatus!=null)composerVoiceStatus.setText(value);}
@@ -280,14 +316,14 @@ public class MainActivity extends Activity {
     }
     private LinearLayout card(LinearLayout parent){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));
-        card.setBackground(shape(0xffffffff,0xffd6e6dd,18));
+        card.setBackground(shape(PANEL,EDGE,18));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);lp.bottomMargin=dp(4);parent.addView(card,lp);return card;
     }
     private void styleButton(Button b,boolean primary){
-        b.setAllCaps(false);b.setMinHeight(dp(48));b.setTextSize(13);b.setTextColor(primary?0xffffffff:INK);
-        int fill=primary?ACCENT:0xffeaf2ee;
+        b.setAllCaps(false);b.setMinHeight(dp(48));b.setTextSize(13);b.setTextColor(primary?PRIMARY_TEXT:INK);
+        int fill=primary?ACCENT:SUBTLE;
         b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22608475),
-            shape(fill,primary?ACCENT:0xffd4e5da,12),null));
+            shape(fill,primary?ACCENT:EDGE,12),null));
         b.setPadding(dp(6),dp(8),dp(6),dp(8));
     }
     private void navButton(LinearLayout row,String label,Runnable action){
@@ -309,7 +345,7 @@ public class MainActivity extends Activity {
     private void clearLocalContextConsent(){if(localHistoryConsent!=null)localHistoryConsent.setChecked(false);if(localMemoryConsent!=null)localMemoryConsent.setChecked(false);}
     private void bubble(String heading,String value,boolean fromUser){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);
-        row.setBackground(shape(fromUser?0xffdceee4:0xffffffff,fromUser?0xffc5e0d0:0xffdce8df,14));
+        row.setBackground(shape(fromUser?USER_BUBBLE:PANEL,EDGE,14));
         row.setPadding(dp(10),dp(6),dp(10),dp(6));
         TextView name=text(heading,12,MUTED);name.setTypeface(null,android.graphics.Typeface.BOLD);row.addView(name);
         TextView content=text(value,15,INK);content.setTextIsSelectable(true);row.addView(content);
