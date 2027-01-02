@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Cancel",null).show());
         button(advanced,"Command examples",()->{
             TextView help=new TextView(this);
-            help.setText("Notes and lists\n• note buy milk 1 litre\n• shopping carrots 1 kg\n• read notes\n• shopping list\n\nReminders and Clock\n• remind me tomorrow at 16:20 and 16:25 to meeting\n• cancel reminder tomorrow at 16:20\n• read reminders\n• alarm at 7:30 am wake up\n• show alarms\n\nKannada examples\n• ನೋಟ್ ಮಾಡು ಹಾಲು\n• ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೬:೨೦ಕ್ಕೆ ಮೀಟಿಂಗ್\n\nNative app handoffs\n• calendar event tomorrow 09:00 to 09:30 lecture\n• draft WhatsApp hello\n• read WhatsApp (optional notification access only)\n• Hi Saha, open Calendar\n• open app Settings\n• open Zoom (create meeting in Zoom)\n• draft Zoom link <participant join link>\n\nAI\n• ask AI explain this (configured HTTPS provider)\n• ask local explain this (imported model; stays offline)\n\nAndroid battery saving may delay reminders. Clock, calendar and WhatsApp handoffs must be checked in the destination app.");
+            help.setText("Notes and lists\n• note buy milk 1 litre\n• shopping carrots 1 kg\n• read notes\n• shopping list\n\nReminders and Clock\n• remind me tomorrow at 16:20 and 16:25 to meeting\n• cancel reminder tomorrow at 16:20\n• read reminders\n• alarm at 7:30 am wake up\n• show alarms\n• timer 5 minutes for tea\n• show timers\n\nKannada examples\n• ನೋಟ್ ಮಾಡು ಹಾಲು\n• ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೬:೨೦ಕ್ಕೆ ಮೀಟಿಂಗ್\n\nNative app handoffs\n• calendar event tomorrow 09:00 to 09:30 lecture\n• draft WhatsApp hello\n• read WhatsApp (optional notification access only)\n• Hi Saha, open Calendar\n• open app Settings\n• open Zoom (create meeting in Zoom)\n• draft Zoom link <participant join link>\n\nAI\n• ask AI explain this (configured HTTPS provider)\n• ask local explain this (imported model; stays offline)\n\nAndroid battery saving may delay reminders. Clock, calendar and WhatsApp handoffs must be checked in the destination app.");
             help.setPadding(24,12,24,12);
             ScrollView list=new ScrollView(this);list.addView(help);
             new AlertDialog.Builder(this).setTitle("Saha command examples").setView(list).setPositiveButton("Close",null).show();
@@ -609,14 +609,14 @@ public class MainActivity extends Activity {
         filter.run();dialog.show();
     }
     private void actionsDialog(){
-        String[] labels={"Open Calendar","Show alarms","Open Settings","Search web","Search maps","Dial a number","Draft email","Draft SMS"};
-        String[] commands={"open Calendar","show alarms","open Settings","search web ","search maps ","dial ","draft email ","draft SMS "};
+        String[] labels={"Open Calendar","Show alarms","Open Settings","Search web","Search maps","Dial a number","Draft email","Draft SMS","Set timer","Show timers"};
+        String[] commands={"open Calendar","show alarms","open Settings","search web ","search maps ","dial ","draft email ","draft SMS ","timer ","show timers"};
         new AlertDialog.Builder(this).setTitle("Device actions").setItems(labels,(d,pos)->{
-            if(pos<3){dispatcher.dispatch(commands[pos],r->Toast.makeText(this,r,Toast.LENGTH_LONG).show());return;}
-            EditText input=new EditText(this);input.setHint(pos==6?"subject | message":pos==5?"Phone number":"Enter text");
+            if(pos<3||pos==9){dispatcher.dispatch(commands[pos],r->Toast.makeText(this,r,Toast.LENGTH_LONG).show());return;}
+            EditText input=new EditText(this);input.setHint(pos==6?"subject | message":pos==5?"Phone number":pos==8?"5 minutes for tea":"Enter text");
             new AlertDialog.Builder(this).setTitle(labels[pos]).setView(input)
-                .setMessage("Opens the relevant app. Saha does not send messages or place calls.")
-                .setPositiveButton("Open draft / search",(a,b)->dispatcher.dispatch(commands[pos]+input.getText().toString(),r->Toast.makeText(this,r,Toast.LENGTH_LONG).show()))
+                .setMessage(pos==8?"Requests the countdown in Clock. Check the destination app to confirm.":"Opens the relevant app. Saha does not send messages or place calls.")
+                .setPositiveButton(pos==8?"Open Clock":"Open draft / search",(a,b)->dispatcher.dispatch(commands[pos]+input.getText().toString(),r->Toast.makeText(this,r,Toast.LENGTH_LONG).show()))
                 .setNegativeButton("Cancel",null).show();
         }).setNegativeButton("Close",null).show();
     }

@@ -9,8 +9,8 @@ android {
         applicationId 'org.saha.ai'
         minSdk 26
         targetSdk 35
-        versionCode providers.gradleProperty('sahaVersionCode').orElse('36').get().toInteger()
-        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.25').get()
+        versionCode providers.gradleProperty('sahaVersionCode').orElse('37').get().toInteger()
+        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.26').get()
         testInstrumentationRunner 'org.saha.ai.SahaSmokeRunner'
     }
     if (trialDir != null) {
