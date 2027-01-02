@@ -11,8 +11,8 @@ android {
         applicationId 'org.saha.ai'
         minSdk 26
         targetSdk 35
-        versionCode providers.gradleProperty('sahaVersionCode').orElse('39').get().toInteger()
-        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.28').get()
+        versionCode providers.gradleProperty('sahaVersionCode').orElse('40').get().toInteger()
+        versionName providers.gradleProperty('sahaVersionName').orElse('0.9.29').get()
         manifestPlaceholders = [sahaAppLabel: (localBuild ? 'Saha AI (local build)' : 'Saha AI')]
         if (localBuild) applicationIdSuffix '.local'
         testInstrumentationRunner 'org.saha.ai.SahaSmokeRunner'

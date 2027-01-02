@@ -296,6 +296,47 @@ public class SahaSmokeRunner extends Instrumentation {
             // Never execute the synthetic smoke suite on an ordinary user's physical device.
             if(!android.os.Build.FINGERPRINT.contains("generic")&&!android.os.Build.FINGERPRINT.contains("sdk_gphone"))
                 throw new IllegalStateException("This smoke runner requires an Android emulator.");
+            if("workspace-theme".equals(mode)){
+                var prefs=target.getSharedPreferences("saha_ui",Context.MODE_PRIVATE);
+                check(prefs.edit().putBoolean("dark",false).commit(),"synthetic light baseline");
+                target.getSharedPreferences("MainActivity",Context.MODE_PRIVATE).edit().putLong("lastUpdateCheck",System.currentTimeMillis()).commit();
+                Intent launch=new Intent(Intent.ACTION_MAIN).setClassName(target.getPackageName(),"org.saha.ai.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                first=startActivitySync(launch);waitForIdleSync();final Activity light=first;
+                final String draft="synthetic unsent theme draft";
+                runOnMainSync(()->{
+                    check(hasText(light,"Switch to dark theme"),"light theme switch visible");
+                    check(hasText(light,"Dashboard")&&hasText(light,"Chat")&&hasText(light,"Assistant controls"),"shared workspace navigation visible");
+                    check(find(light.getWindow().getDecorView(),v->v.getBackground() instanceof android.graphics.drawable.ColorDrawable c&&c.getColor()==0xfff7faf8)!=null,"light surface matches web design");
+                    EditText input=(EditText)find(light.getWindow().getDecorView(),v->v instanceof EditText);
+                    check(input!=null,"editable composer exists");input.setText(draft);
+                });
+                var monitor=addMonitor("org.saha.ai.MainActivity",null,false);
+                click(light,"Switch to dark theme");
+                second=waitForMonitorWithTimeout(monitor,10000);check(second!=null&&second!=light,"theme change recreated actual Activity");
+                waitForIdleSync();final Activity dark=second;
+                check(prefs.getBoolean("dark",false),"dark preference persisted");
+                runOnMainSync(()->{
+                    check(hasText(dark,"Switch to light theme"),"dark theme switch visible");
+                    check(find(dark.getWindow().getDecorView(),v->v.getBackground() instanceof android.graphics.drawable.ColorDrawable c&&c.getColor()==0xff0c1115)!=null,"dark surface matches web design");
+                    EditText input=(EditText)find(dark.getWindow().getDecorView(),v->v instanceof EditText);
+                    check(input!=null&&draft.contentEquals(input.getText()),"unsent draft survives actual theme recreation");
+                    check(hasText(dark,"Memories")&&hasText(dark,"Connections")&&hasText(dark,"Check for updates"),"existing controls retained");
+                });
+                var lightMonitor=addMonitor("org.saha.ai.MainActivity",null,false);
+                click(dark,"Switch to light theme");
+                final Activity restored=waitForMonitorWithTimeout(lightMonitor,10000);
+                check(restored!=null&&restored!=dark,"actual light theme restored");
+                waitForIdleSync();
+                check(!prefs.getBoolean("dark",true),"light preference persisted");
+                runOnMainSync(()->{
+                    check(hasText(restored,"Switch to dark theme"),"light switch restored");
+                    EditText input=(EditText)find(restored.getWindow().getDecorView(),v->v instanceof EditText);
+                    check(input!=null&&draft.contentEquals(input.getText()),"draft remains after both theme switches");
+                    restored.finish();
+                });
+                result.putString("stream","\nSAHA_THEME_PASS "+checks+" checks\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
             if("upgrade-seed".equals(mode)||"upgrade-verify".equals(mode)){
                 LocalStore local=new LocalStore(target);
                 if("upgrade-seed".equals(mode)){

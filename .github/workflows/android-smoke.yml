@@ -65,6 +65,13 @@ jobs:
           adb shell am instrument -w -r org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/saha-smoke.txt"
           grep -q 'SAHA_SMOKE_PASS' "$RUNNER_TEMP/saha-smoke.txt"
           grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/saha-smoke.txt"
+      - name: Verify shared light and dark interface
+        run: |
+          set -euo pipefail
+          adb shell am force-stop org.saha.ai
+          adb shell am instrument -w -r -e mode workspace-theme org.saha.ai.test/org.saha.ai.SahaSmokeRunner | tee "$RUNNER_TEMP/saha-theme.txt"
+          grep -q 'SAHA_THEME_PASS' "$RUNNER_TEMP/saha-theme.txt"
+          grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/saha-theme.txt"
       - name: Capture synthetic workspace view
         run: |
           set -euo pipefail
@@ -77,6 +84,7 @@ jobs:
           name: Saha-AI-emulator-smoke-logs
           path: |
             ${{ runner.temp }}/saha-smoke.txt
+            ${{ runner.temp }}/saha-theme.txt
             ${{ runner.temp }}/saha-emulator.log
             ${{ runner.temp }}/saha-dashboard.png
           if-no-files-found: ignore

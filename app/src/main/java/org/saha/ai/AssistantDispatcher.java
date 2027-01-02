@@ -54,6 +54,7 @@ final class AssistantDispatcher implements AutoCloseable {
         });
     }
     /** Called on the UI thread; suppress any late result even if the provider has already received the request. */
+    boolean isBusy(){return active!=null;}
     boolean cancelPending(){
         if(active==null)return false;
         RequestCancellation request=active;active=null;
