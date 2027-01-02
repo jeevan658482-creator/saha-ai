@@ -17,6 +17,13 @@ public final class ModelDownload {
         public final String label,source,sha;
         public final long bytes;
         Model(String label,String path,long bytes,String sha){this.label=label;this.source="https://huggingface.co/"+path;this.bytes=bytes;this.sha=sha;}
+        public String guidance(){
+            return switch(this){
+                case QWEN25 -> "Lightweight candidate • development CPU peak sampled RAM 1.30 GB.";
+                case QWEN3 -> "Alternative • development CPU peak sampled RAM 2.18 GB.";
+                case SMOLLM3 -> "Higher-capacity candidate • development CPU peak sampled RAM 3.45 GB.";
+            };
+        }
         public String description(){return label+" • "+String.format(java.util.Locale.ROOT,"%.2f GB",bytes/1_000_000_000.0)+" • Apache-2.0";}
     }
     private static final Set<String> HOSTS=Set.of("huggingface.co","us.aws.cdn.hf.co","us.gcp.cdn.hf.co","cdn-lfs-us-1.hf.co","cdn-lfs-eu-1.hf.co","cas-bridge.xethub.hf.co");
