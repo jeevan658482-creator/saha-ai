@@ -51,11 +51,39 @@ public class ReminderReceiver extends BroadcastReceiver {
             ReminderStore store=new ReminderStore(context);ReminderStore.Record current=store.get(expected.id);
             if(current==null||!current.when.equals(expected.when)||!current.message.equals(expected.message))return false;
             if(!store.remove(current.id))return false;
-            PendingIntent pi=PendingIntent.getBroadcast(context,0,alarmIntent(context,current.id),
-                PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
-            if(pi!=null){context.getSystemService(AlarmManager.class).cancel(pi);pi.cancel();}
+            cancelAlarm(context,current.id);
             return true;
         }
+    }
+    enum EditResult { UPDATED, UNCHANGED, STALE, UNAVAILABLE, STORAGE_FAILURE }
+    /** Schedule the replacement first with a fresh alarm identity. An old or orphan broadcast
+     * cannot deliver if its ID is absent from the private store. Keep the old alarm until the
+     * replacement is persisted; no cancellation or guessed matching by time.
+     */
+    static EditResult rescheduleSelected(Context context,ReminderStore.Record expected,String message,Instant when){
+        synchronized(LOCK){
+            if(expected==null)return EditResult.STALE;
+            ReminderStore store=new ReminderStore(context);ReminderStore.Record current=store.get(expected.id);
+            Instant now=Instant.now();
+            if(current==null||!current.when.equals(expected.when)||!current.message.equals(expected.message)||!current.when.isAfter(now))return EditResult.STALE;
+            if(message==null||message.trim().isEmpty()||message.length()>2000||when==null||!when.isAfter(now))return EditResult.UNAVAILABLE;
+            if(current.when.equals(when)&&current.message.equals(message))return EditResult.UNCHANGED;
+            ReminderStore.Record replacement=new ReminderStore.Record(UUID.randomUUID().toString(),message,when);
+            if(!scheduleExisting(context,replacement))return EditResult.UNAVAILABLE;
+            if(!store.replace(current,replacement)){
+                // Restore old in-memory record if a SharedPreferences disk commit failed.
+                store.restoreOriginal(current,replacement.id);
+                cancelAlarm(context,replacement.id);
+                return EditResult.STORAGE_FAILURE;
+            }
+            cancelAlarm(context,current.id);
+            return EditResult.UPDATED;
+        }
+    }
+    private static void cancelAlarm(Context context,String id){
+        PendingIntent pi=PendingIntent.getBroadcast(context,0,alarmIntent(context,id),
+                PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
+        if(pi!=null){context.getSystemService(AlarmManager.class).cancel(pi);pi.cancel();}
     }
     private static Intent alarmIntent(Context context,String id){
         return new Intent(context,ReminderReceiver.class).setAction(ACTION).setData(Uri.parse("saha-reminder://"+id));
