@@ -83,7 +83,7 @@ def note(command,prefer_up=False):
 
 if "generic" not in adb("shell","getprop","ro.build.fingerprint") and "sdk_gphone" not in adb("shell","getprop","ro.build.fingerprint"):
     raise SystemExit("Disposable emulator only")
-assert version()==23,"old version installed"
+assert version()==24,"old version installed"
 adb("shell","appops","set","org.saha.ai","REQUEST_INSTALL_PACKAGES","allow")
 # Seed while offline (or dismiss the auto-check if it raced).
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
@@ -124,9 +124,9 @@ approve=wait_for(lambda n:n.get("text","").casefold() in ("update","install") an
 print("Android installer confirmation displayed.",flush=True)
 tap(approve)
 end=time.monotonic()+120
-while time.monotonic()<end and version()!=24:time.sleep(2)
-assert version()==24,"new version installed through app"
-print("Installed version 24 through Saha update dialog.",flush=True)
+while time.monotonic()<end and version()!=25:time.sleep(2)
+assert version()==25,"new version installed through app"
+print("Installed version 25 through Saha update dialog.",flush=True)
 # Dismiss the installer success dialog before reopening the updated application.
 try:
     done=wait_for(lambda n:n.get("text","").casefold()=="done" and "packageinstaller" in n.get("package",""),15)
@@ -182,6 +182,21 @@ print("Local chat control visible after in-app update.",flush=True)
 tap(scroll_until(matches("Stop online AI request","org.saha.ai"),prefer_up=True))
 scroll_until(matches("No online AI request is running.","org.saha.ai"),prefer_up=True)
 print("Idle online Stop control verified without any network request.",flush=True)
+# Fresh disposable signed install never requested RECORD_AUDIO.
+# Do not grant it or start a microphone session; verify explicit refusal,
+# and that the draft remains exactly as the owner typed it.
+field=scroll_until(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai",prefer_up=True)
+tap(field)
+adb("shell","input","text","synthetic%sdraft")
+wait_for(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai" and n.get("text")=="synthetic draft")
+if "mInputShown=true" in adb("shell","dumpsys","input_method"):adb("shell","input","keyevent","KEYCODE_BACK")
+tap(scroll_until(matches("Dictate to draft","org.saha.ai"),prefer_up=True))
+scroll_until(lambda n:"Microphone permission is off." in n.get("text","") and n.get("package")=="org.saha.ai",prefer_up=True)
+tap(scroll_until(matches("Cancel dictation","org.saha.ai"),prefer_up=True))
+scroll_until(matches("No voice input is listening.","org.saha.ai"),prefer_up=True)
+scroll_until(lambda n:n.get("class")=="android.widget.EditText" and n.get("package")=="org.saha.ai" and n.get("text")=="synthetic draft",prefer_up=True)
+print("Voice dictation permission denied and idle cancel preserved typed draft; no microphone capture.",flush=True)
+
 local_options=("Include recent local AI turns (local only)","Include recent notes and shopping (local only)")
 def check_context(expected):
     for label in local_options:
@@ -306,4 +321,4 @@ wait_for(matches("Saved synthetic comparison reports","org.saha.ai"))
 tap(wait_for(matches("llama.cpp • no completed report","org.saha.ai")))
 wait_for(lambda n:"No completed report yet" in n.get("text","") and n.get("package")=="org.saha.ai")
 print("Saved engine report screen honestly shows no completed run.",flush=True)
-print("SAHA_LIVE_UPDATE_PASS version 23 -> 24; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control and shopping reminder snapshot")
+print("SAHA_LIVE_UPDATE_PASS version 24 -> 25; retained notes, independent pairing, Wi-Fi consent, local context opt-in/reset benchmark history UI idle online Stop control shopping reminder snapshot and voice draft consent boundary")
