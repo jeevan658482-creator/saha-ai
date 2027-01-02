@@ -305,7 +305,7 @@ hour,minute=map(int,clock_text.split(":"))
 daily_time=f"{(hour+6)%24:02d}:{minute:02d}"
 daily_label="synthetic daily routine"
 note("remind me daily at "+daily_time+" to "+daily_label,prefer_up=True)
-wait_for(lambda n:"Daily reminder set at "+daily_time in n.get("text","") and n.get("package")=="org.saha.ai")
+scroll_until(lambda n:"Daily reminder set at "+daily_time in n.get("text","") and n.get("package")=="org.saha.ai")
 tap(scroll_until(matches("Memories","org.saha.ai"),prefer_up=True))
 tap(wait_for(matches("Manage items","org.saha.ai")))
 tap(wait_for(matches("Reminders","org.saha.ai")))
@@ -323,7 +323,7 @@ print("Daily reminder persisted in app and cancel removed the entire series.",fl
 
 # Timer validation and action catalogue: never launch a real timer during this live regression.
 note("timer 0 seconds",prefer_up=True)
-wait_for(lambda n:"Use a timer duration such as" in n.get("text","") and n.get("package")=="org.saha.ai")
+scroll_until(lambda n:"Use a timer duration such as" in n.get("text","") and n.get("package")=="org.saha.ai")
 tap(scroll_until(matches("Device actions","org.saha.ai"),prefer_up=True))
 wait_for(matches("Show timers","org.saha.ai"))
 tap(wait_for(matches("Set timer","org.saha.ai")))
