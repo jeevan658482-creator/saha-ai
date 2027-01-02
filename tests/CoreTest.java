@@ -248,6 +248,19 @@ class CoreTest {
             java.io.File saved=new java.io.File(dir,"chosen-model.gguf");
             byte[] valid={'G','G','U','F',1,2,3};
             check(org.saha.ai.core.LocalModelImport.copyGguf(new java.io.ByteArrayInputStream(valid),dir,32)==7,"bounded GGUF import");
+            long reserve=org.saha.ai.core.LocalModelImport.RESERVE_BYTES;
+            check(org.saha.ai.core.LocalModelImport.allowedCopyBytes(-1,reserve+32)==32,"unknown size limited by free storage");
+            check(org.saha.ai.core.LocalModelImport.allowedCopyBytes(7,reserve+32)==32,"known size fits before opening");
+            try{org.saha.ai.core.LocalModelImport.allowedCopyBytes(33,reserve+32);throw new AssertionError("storage preflight ignored");}catch(java.io.IOException expected){check(true,"known size exceeding storage rejected");}
+            try{org.saha.ai.core.LocalModelImport.allowedCopyBytes(org.saha.ai.core.LocalModelImport.MAX_BYTES+1,Long.MAX_VALUE);throw new AssertionError("oversize declared");}catch(java.io.IOException expected){check(true,"declared limit enforced");}
+            try{org.saha.ai.core.LocalModelImport.copyChecked(new java.io.ByteArrayInputStream(valid),dir,false,8,()->reserve+32);throw new AssertionError("truncated source accepted");}catch(java.io.IOException expected){check(true,"declared mismatch rejected");}
+            try{org.saha.ai.core.LocalModelImport.copyChecked(new java.io.ByteArrayInputStream(valid),dir,false,6,()->reserve+32);throw new AssertionError("longer stream accepted");}catch(java.io.IOException expected){check(true,"longer than document declaration rejected");}
+            check(Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),valid),"mismatch preserves original model");
+            java.util.concurrent.atomic.AtomicInteger space=new java.util.concurrent.atomic.AtomicInteger();
+            try{org.saha.ai.core.LocalModelImport.copyChecked(new java.io.ByteArrayInputStream(valid),dir,false,7,()->space.getAndIncrement()==0?reserve+32:reserve);throw new AssertionError("space drop accepted");}catch(java.io.IOException expected){check(true,"storage change aborts safely");}
+            check(org.saha.ai.core.LocalModelImport.copyChecked(new java.io.ByteArrayInputStream(valid),dir,false,7,()->reserve+32)==7,"checked import valid exact stream");
+            check(org.saha.ai.core.ModelIdentity.label("8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e").contains("SmolLM3"),"known verified fingerprint label");
+            check(org.saha.ai.core.ModelIdentity.label("arbitrary").contains("Unrecognized"),"unknown checksum not identified");
             check(Arrays.equals(java.nio.file.Files.readAllBytes(saved.toPath()),valid),"imported bytes retained");
             try{org.saha.ai.core.LocalModelImport.copyGguf(new java.io.ByteArrayInputStream(new byte[]{1,2,3,4,5}),dir,32);throw new AssertionError("bad magic accepted");}catch(java.io.IOException expected){check(true,"reject bad model format");}
             try{org.saha.ai.core.LocalModelImport.copyGguf(new java.io.ByteArrayInputStream(valid),dir,5);throw new AssertionError("size cap ignored");}catch(java.io.IOException expected){check(true,"reject oversized stream");}
