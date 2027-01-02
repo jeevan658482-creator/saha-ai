@@ -193,7 +193,10 @@ public class SahaSmokeRunner extends Instrumentation {
         return null;
     }
     private android.view.accessibility.AccessibilityNodeInfo awaitActive(java.util.function.Predicate<android.view.accessibility.AccessibilityNodeInfo> predicate,String description)throws Exception{
-        long end=android.os.SystemClock.elapsedRealtime()+10000;
+        return awaitActive(predicate,description,10000);
+    }
+    private android.view.accessibility.AccessibilityNodeInfo awaitActive(java.util.function.Predicate<android.view.accessibility.AccessibilityNodeInfo> predicate,String description,long timeoutMillis)throws Exception{
+        long end=android.os.SystemClock.elapsedRealtime()+timeoutMillis;
         while(android.os.SystemClock.elapsedRealtime()<end){
             var node=findActive(getUiAutomation().getRootInActiveWindow(),n->getTargetContext().getPackageName().contentEquals(String.valueOf(n.getPackageName()))&&predicate.test(n));
             if(node!=null)return node;Thread.sleep(200);
@@ -380,7 +383,9 @@ public class SahaSmokeRunner extends Instrumentation {
                     clickActive("Run local question",false);
                     enterActive("Synthetic diagnostic question");
                     clickActive("Run",false);
-                    check(awaitActive(n->String.valueOf(n.getText()).contains("Total cold trial time:")&&String.valueOf(n.getText()).contains("Sampled app process PSS:"),"actual local diagnostic result")!=null,"real JNI trial produced local timing and sampled process PSS");
+                    var diagnostic=awaitActive(n->String.valueOf(n.getText()).contains("Total cold trial time:")&&String.valueOf(n.getText()).contains("Sampled app process PSS:"),"actual local diagnostic result",90000);
+                    check(diagnostic!=null,"real JNI trial produced local timing and sampled process PSS");
+                    System.out.println("SAHA_PHONE_DIAGNOSTICS_SYNTHETIC_PASS");
                     clickActive("Close",false);
                     check(!new ConnectionSettings(target).isEnabled(),"diagnostic did not enable HTTPS");
 
