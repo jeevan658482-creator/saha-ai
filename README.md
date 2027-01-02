@@ -1,5 +1,63 @@
 # Saha AI
 
+A local-first personal assistant for Android and the browser, developed in one MIT-licensed open-source repository. The native Android app uses Java; the browser uses HTML, CSS and JavaScript with a Node.js 24 backend. They share the Saha navigation, light/dark theme and privacy-first design, but not a runtime or an automatic data sync service.
+
+**Development releases, not a production launch.** Android is installable and the authenticated web workspace can run locally from source. A managed public website, cloud backend, physical-phone validation and real web model quality are not yet verified or launched.
+
+## Start here
+
+| I want to… | Use |
+| --- | --- |
+| Install Android | [Download the official signed APK (v0.9.30)](https://github.com/jeevan658482-creator/saha-ai/releases/download/v0.9.30/Saha-AI.apk) · [Official releases](https://github.com/jeevan658482-creator/saha-ai/releases) |
+| Update an existing official install | Open Saha → Check for updates, review the signed release and approve Android's installer. No repeated manual APK or ZIP download and no Play Store needed. |
+| Run the real authenticated web workspace | Follow the local Node.js 24 setup below. |
+| Inspect the website design without an account | Use the [static design preview](web/README.md#static-design-preview), which contains simulated sign-in only. |
+| Build my own independent Android edition | See [Build from source](#build-from-source-independent-open-source-edition). |
+| Review test evidence and remaining gates | [Roadmap](docs/ROADMAP.md) · [Test plan](docs/TEST_PLAN.md) · [Shared UI design](docs/UI_DESIGN.md) |
+
+APK installation is always user-initiated and Android may ask to allow installation from the selected source. Updates preserve the installed official package/signing identity. An independent local build has a different package/signing identity and does not use the official updater. No model is bundled, automatically downloaded or activated; ordinary local notes, shopping and supported device actions work without one. AI inference needs an explicitly selected compatible model or configured provider.
+
+## Current verification
+
+- **Android v0.9.30 (version code 41):** 803 automated qualification checks passed; the signed public APK was verified. The actual signed in-app **40 → 41** live update is pending at this checkpoint. **v0.9.29 (code 40)** passed its actual signed live update on an emulator, retaining saved test data. No physical Realme test yet.
+- **Authenticated web:** local server-side accounts, salted password hashes, expiring sessions, per-user persistent SQLite workspace, notes, shopping, planned reminders and chat history. No production account recovery or hosted service.
+- **Web AI:** explicitly enabled server-side loopback inference adapter, disabled by default; verified in HTTP and actual browser tests with a synthetic provider fixture. No real trained model run or managed/cloud inference claim. Local commands remain available without a model.
+- **Web privacy:** export your own workspace JSON, clear it or delete your own account with explicit typed confirmation and password reauthentication. Feature-branch HTTP and browser tests passed, including session revocation and data isolation; the implementation is merged into the main snapshot, combined-main CI pending at this checkpoint. Logical SQLite deletion cannot guarantee physical erasure from backups or filesystem remnants.
+- No Cloudflare or other website deployment, managed sync, real external service connections or physical-phone certification.
+
+## Run the self-hosted web workspace
+
+Install Node.js 24, clone this repository, and run from its root (Bash/WSL2/macOS/Linux):
+
+```sh
+git clone https://github.com/jeevan658482-creator/saha-ai.git
+cd saha-ai
+SAHA_WEB_ALLOW_SIGNUP=true node server/web-account.mjs
+```
+
+On Windows PowerShell, after cloning and entering the repository:
+
+```powershell
+$env:SAHA_WEB_ALLOW_SIGNUP = "true"
+node server/web-account.mjs
+```
+
+Visit **http://127.0.0.1:8080** and create a local account. The password must be at least 12 characters (maximum 256 UTF-8 bytes). No email is sent. This creates private persistent data in `saha-web-data/`; keep it off GitHub. Stop the process and remove the signup flag before restarting if new accounts should be disabled. The default bind is loopback; do not expose it directly to the internet. The Node runtime has no runtime npm dependencies.
+
+Use Chat for explicit local commands or, if a trusted **already-running** loopback model server is configured, the separate **Ask local AI** button. The server sends only the current typed prompt, not saved memories or chat history. See [web account setup, privacy, local AI configuration and tests](web/ACCOUNT_WORKSPACE.md). The [design-only preview](web/README.md#static-design-preview) is not the real sign-in flow and must not be deployed as an authentication boundary.
+
+## Repository layout
+
+- `app/`: native Android application (Java).
+- `web/`: HTML/CSS/JavaScript for the shared browser design and authenticated interface.
+- `server/`: Node.js account/workspace server, optional loopback AI adapter and separate managed-service scaffold.
+- `tests/`, `server/web-test/`, `.github/workflows/`: validation scripts and CI; [validation checklist](docs/TEST_PLAN.md).
+- `docs/`: architecture, design, roadmap and evaluation notes.
+
+For the runnable local web account boundary, choose `server/web-account.mjs`, not the static preview or the managed-service scaffold. The managed configuration label is not production hosting or shared cloud accounts.
+
+## Android feature and developer guide
+
 A personal assistant that lives in a tiny floating button. Android first; tablet and desktop later.
 
 **Development foundation, not a completed release.** Tap-to-talk, local notes and shopping lists, read-back and exact-time reminder code are wired. The workspace shows a private memory and conversation overview, separate chat bubbles and collapsible settings. It offers an in-app text composer, explicit Ask AI, local recent chat history, memories, integration status and connection settings. AI responses require either a configured HTTPS provider or an explicitly imported compatible local model; the standard APK can include the llama.cpp runtime on 64-bit Android, but never bundles trained model weights. The Ask local action requires a compatible GGUF that you explicitly import and never contacts a remote provider. Native binaries in release builds are stripped of debug symbols and compressed in the APK; runtime remains the same pinned source. LiteRT-LM and MLC LLM remain evaluation options; runtime availability is shown honestly. Recent AI conversations are stored privately on the device and can be cleared; only the submitted question is sent by default. A per-request remote-history checkbox may include up to four recent HTTPS AI turns; notes, local AI turns and device actions are never attached to remote requests. Connection status reflects the last actual request, not simply saved settings. Voice input requests Android on-device recognition only (Android 12+, where supported). If unavailable, the typed command screen remains usable. Kannada and English voice support need device validation.

@@ -3,7 +3,7 @@
 Public signed development releases exist; emulator and native synthetic checks do not prove the permission, voice, overlay or trained-model experience on a physical phone. Check the [release readiness checkpoint](ROADMAP.md#release-readiness-checkpoint-january-2-2027) for the latest evidence.
 
 ## Physical Android testing (deferred until owner chooses)
-Use a clean test profile with synthetic notes and no private messages. On an existing official Saha installation, open the in-app Check for updates control, review the version, and approve Android's update installer. No new manual APK download should be necessary. Do not uninstall the app to update it. For a fresh installation use the official signed release; GitHub Actions debug artifacts or independently built packages are not interchangeable with it. Start with the no-model checks below.
+Use a clean test profile with synthetic notes and no private messages. On an existing official Saha installation, open the in-app Check for updates control, review the version, and approve Android's update installer. No new manual APK download should be necessary. Do not uninstall the app to update it. For a fresh installation use the [official signed APK v0.9.30](https://github.com/jeevan658482-creator/saha-ai/releases/download/v0.9.30/Saha-AI.apk), not a ZIP; GitHub Actions debug artifacts or independently built packages are not interchangeable with it. Start with the no-model checks below.
 
 ### Optional local AI test (after no-model checks)
 
@@ -30,7 +30,21 @@ Open Dashboard → Local model setup, review the preselected Qwen2.5 model (abou
 | Disconnect AI endpoint | Questions report not connected; notes/reminders still work |
 | Use test HTTPS endpoint with synthetic input | Only explicit ask AI text sent; secrets encrypted; no automatic history |
 | Provider quota error or timeout | Explain limit/error, no fallback |
-| Clear local notes and shopping | Explicit confirmation before removal, reminders untouched |\n| Update official app with one synthetic saved note | New version installed via Android approval; note retained |\n| Daily reminder and explicit Clock timer | Cancel the daily series; invalid timer starts nothing |\n| Download review, then cancel | Model file unchanged; no download or activation |\n| Local AI diagnostic after explicit compatible model setup | Known answer checked, cold timing and sampled app PSS recorded locally |
+| Clear local notes and shopping | Explicit confirmation before removal, reminders untouched |
+| Update official app with one synthetic saved note | New version installed via Android approval; note retained |
+| Daily reminder and explicit Clock timer | Cancel the daily series; invalid timer starts nothing |
+| Download review, then cancel | Model file unchanged; no download or activation |
+| Local AI diagnostic after explicit compatible model setup | Known answer checked, cold timing and sampled app PSS recorded locally |
+
+## Web development validation
+
+Run the real authenticated local entry point from the repository root with Node 24:
+
+```sh
+node --test server/web-test/web-account.test.mjs
+```
+
+The [web testing guide](../web/ACCOUNT_WORKSPACE.md#tests) explains actual Chromium tests with and without the synthetic local AI fixture. Verify account sign-up/login/logout, cross-tab clearing, persistent and isolated workspace records, exact escape handling, explicit single-prompt loopback AI, refusal on provider failure, user-initiated JSON export, wrong password/confirmation rejection, workspace clearing and account deletion. Test only with synthetic accounts and data. Feature branch privacy tests passed six HTTP suites and both browser modes ([CI](https://github.com/jeevan658482-creator/saha-ai/actions/runs/53319879138)); combined-main CI remains pending at this checkpoint. This is not real trained-model verification, a production TLS deployment, or proof of physical database erasure. The static interface preview cannot establish account security.
 
 ## Release gating
 - Real Android permission, overlay, notification and battery/OEM validation.
@@ -39,11 +53,13 @@ Open Dashboard → Local model setup, review the preselected Qwen2.5 model (abou
 - Decide authenticated pairing and sync, Zoom OAuth setup, website telemetry, distribution and public release separately.
 
 ## Automated emulator smoke (GitHub Actions)
+
+The public signed v0.9.30 (code 41) candidate passed 803 qualification checks and public APK signature/artifact verification. Actual signed in-app 40 → 41 remains pending at this checkpoint; v0.9.29's actual in-app upgrade passed. Do not confuse build qualification with a live signed upgrade or a physical-phone test.
 The separate Android emulator smoke workflow builds both application and platform instrumentation APKs, boots a fresh API 35 Google APIs emulator on a standard public-repository runner, and exercises app startup, note saving/readback, disabled AI/WhatsApp states, invalid reminder rejection and note persistence across activity restart. No real user account, app data, cloud AI, microphone recording or external communication is involved. This is a bounded 15-minute CI job; if emulator infrastructure cannot run, report that as a limitation rather than a passed test.
 
 Android [Doze documentation](https://developer.android.com/training/monitoring-device-state/doze-standby#adapt_your_app_to_doze) describes throttling of exact-and-allow-while-idle alarms. Do not silently disable battery optimizations or promise minute-perfect timing.
 
-The next smoke run also schedules a real synthetic alarm on an awake disposable emulator, checks that the notification appears after its target time, verifies the persisted record is removed and checks cancellation. It does not prove five-minute delivery in Doze or reboot recovery.
+The awake reminder smoke schedules a real synthetic alarm on an awake disposable emulator, checks that the notification appears after its target time, verifies the persisted record is removed and checks cancellation. It does not prove five-minute delivery in Doze or reboot recovery; separate forced-Doze and reboot emulator checks cover those paths, not physical OEM behavior.
 
 Overlay smoke also grants microphone and overlay permissions on the disposable emulator, starts the actual floating service, checks the attached window and foreground stop notification, then stops and checks removal. No tap-to-record or real speech is attempted.
 
