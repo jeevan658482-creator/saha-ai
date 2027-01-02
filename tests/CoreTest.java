@@ -109,6 +109,25 @@ class CoreTest {
             try{org.saha.ai.core.ReminderInput.parse("meeting",ambiguous,formDst);throw new AssertionError("ambiguous local time accepted");}
             catch(IllegalArgumentException expected){check(true,"DST ambiguous/nonexistent time rejected");}
         }
+        ZoneId dailyZone=ZoneId.of("Asia/Kolkata");
+        check(org.saha.ai.core.DailyReminder.nextAfter(clock.instant(),LocalTime.of(16,20),dailyZone).equals(Instant.parse("2027-01-01T10:50:00Z")),"daily first today");
+        check(org.saha.ai.core.DailyReminder.nextAfter(clock.instant(),LocalTime.of(7,30),dailyZone).equals(Instant.parse("2027-01-02T02:00:00Z")),"daily tomorrow when passed");
+        check(org.saha.ai.core.DailyReminder.nextAfter(Instant.parse("2027-01-01T10:50:00Z"),LocalTime.of(16,20),dailyZone).equals(Instant.parse("2027-01-02T10:50:00Z")),"strictly next day not replay");
+        ZoneId ny=ZoneId.of("America/New_York");
+        check(org.saha.ai.core.DailyReminder.nextAfter(Instant.parse("2027-03-14T00:00:00Z"),LocalTime.of(2,30),ny).equals(Instant.parse("2027-03-15T06:30:00Z")),"spring gap skipped");
+        check(org.saha.ai.core.DailyReminder.nextAfter(Instant.parse("2027-11-07T00:00:00Z"),LocalTime.of(1,30),ny).equals(Instant.parse("2027-11-08T06:30:00Z")),"fall overlap skipped");
+        List<String> dailyCalls=new ArrayList<>();
+        CommandEngine dailyEngine=new CommandEngine(store,new CommandEngine.Reminders(){
+            public boolean schedule(String message,Instant due){throw new AssertionError("daily wrongly became one-time");}
+            public boolean scheduleDaily(String message,Instant first,LocalTime time,ZoneId zone){dailyCalls.add(message+"|"+first+"|"+time+"|"+zone);return true;}
+        },clock);
+        check(dailyEngine.handle("remind me every day at 7:30 am to Study Python").contains("Daily reminder set"),"explicit daily command");
+        check(dailyCalls.get(0).equals("Study Python|2027-01-02T02:00:00Z|07:30|Asia/Kolkata"),"correct daily record");
+        check(dailyEngine.handle("remind me to Call Mom daily at 4 pm").contains("Daily reminder set"),"task-first daily alias");
+        check(dailyCalls.get(1).equals("Call Mom|2027-01-01T10:30:00Z|16:00|Asia/Kolkata"),"task-first daily correct time");
+        check(dailyEngine.handle("remind me daily at 25:00 to test").contains("explicit daily time")&&dailyCalls.size()==2,"invalid daily clock rejected");
+        check(dailyEngine.handle("note remind me daily at 07:30 to study").contains("remind me daily")&&dailyCalls.size()==2,"daily command inside note is inert");
+        items.clear();
         CommandEngine engine=new CommandEngine(store,(m,t)->{times.add(t);return true;},clock);
         check(engine.handle("read notes").equals("Nothing saved yet."),"empty");
         check(engine.handle("note Buy carrots 1 kg").contains("Buy carrots 1 kg"),"note");

@@ -133,6 +133,34 @@ public class SahaSmokeRunner extends Instrumentation {
         check(hasNotification(nm,newText)&&!hasNotification(nm,oldText),"actual updated notification delivered, old text not delivered");
         for(StatusBarNotification n:nm.getActiveNotifications())if(newText.contentEquals(String.valueOf(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT))))nm.cancel(n.getTag(),n.getId());
 
+        // Exercise real one-occasion alarm delivery; no 24-hour sleep, inspect next persisted target.
+        String dailyLabel="synthetic-daily-"+UUID.randomUUID();
+        java.time.ZoneId zone=java.time.ZoneId.of("Asia/Kolkata");
+        Instant dailyDue=Instant.ofEpochMilli(System.currentTimeMillis()+9000);
+        java.time.LocalTime dailyTime=dailyDue.atZone(zone).toLocalTime();
+        check(ReminderReceiver.scheduleDaily(target,dailyLabel,dailyDue,dailyTime,zone),"actual daily alarm accepted");
+        var firstDaily=store.all().stream().filter(r->r.message.equals(dailyLabel)).findFirst().orElseThrow();
+        check(firstDaily.daily()&&firstDaily.dailyZone.equals(zone)&&firstDaily.dailyTime.equals(dailyTime),"daily recurrence persisted");
+        long dailyDeadline=android.os.SystemClock.elapsedRealtime()+45000;
+        while(android.os.SystemClock.elapsedRealtime()<dailyDeadline&&!hasNotification(nm,dailyLabel))Thread.sleep(250);
+        check(hasNotification(nm,dailyLabel),"daily occurrence delivered");
+        var nextDaily=store.all().stream().filter(r->r.message.equals(dailyLabel)).findFirst().orElseThrow();
+        check(!nextDaily.id.equals(firstDaily.id)&&nextDaily.when.equals(dailyDue.plusSeconds(86400))&&nextDaily.daily(),"next daily alarm persisted with fresh identity");
+        new ReminderReceiver().onReceive(target,new Intent("org.saha.ai.REMINDER").setData(android.net.Uri.parse("saha-reminder://"+firstDaily.id)));
+        check(store.all().stream().filter(r->r.message.equals(dailyLabel)).count()==1,"old occurrence broadcast cannot duplicate recurrence");
+        ReminderReceiver.restore(target);
+        check(store.get(nextDaily.id)!=null,"restore retains exactly next occurrence");
+        var dailyNotification=java.util.Arrays.stream(nm.getActiveNotifications()).filter(n->dailyLabel.contentEquals(String.valueOf(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT)))).findFirst().orElseThrow();
+        var dailySnooze=java.util.Arrays.stream(dailyNotification.getNotification().actions).filter(a->"Snooze 5 min".contentEquals(a.title)).findFirst().orElseThrow().actionIntent;
+        dailySnooze.send();
+        long dailySnoozeDeadline=android.os.SystemClock.elapsedRealtime()+10000;
+        while(android.os.SystemClock.elapsedRealtime()<dailySnoozeDeadline&&store.all().stream().noneMatch(r->r.message.equals(dailyLabel)&&!r.daily()))Thread.sleep(100);
+        var oneSnooze=store.all().stream().filter(r->r.message.equals(dailyLabel)&&!r.daily()).findFirst().orElseThrow();
+        check(store.get(nextDaily.id)!=null&&store.all().stream().filter(r->r.message.equals(dailyLabel)).count()==2,"daily snooze independent from next recurrence");
+        check(ReminderReceiver.cancelSelected(target,oneSnooze),"cancel independent snooze");
+        check(ReminderReceiver.cancelSelected(target,nextDaily)&&store.all().stream().noneMatch(r->r.message.equals(dailyLabel)),"cancel daily series removes future occurrence");
+        for(StatusBarNotification n:nm.getActiveNotifications())if(dailyLabel.contentEquals(String.valueOf(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT))))nm.cancel(n.getTag(),n.getId());
+
         LocalStore memory=new LocalStore(target);
         String shoppingItem="synthetic carrot 1 kg "+UUID.randomUUID();
         check(memory.save("shopping",shoppingItem),"save synthetic shopping quantity");
