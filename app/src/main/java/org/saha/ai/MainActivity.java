@@ -460,10 +460,28 @@ public class MainActivity extends Activity {
         String notes=String.join("\n",store.read("notes")),shopping=String.join("\n",store.read("shopping"));
         String reminders=engine.handle("read reminders");
         TextView content=text("Notes\n"+(notes.isBlank()?"No notes":notes)+"\n\nShopping\n"+(shopping.isBlank()?"Empty list":shopping)+"\n\nReminders\n"+reminders,16,INK);
-        ScrollView scroll=new ScrollView(this);scroll.addView(content);
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+        button(body,"Search private memory",this::memorySearchDialog);body.addView(content);
+        ScrollView scroll=new ScrollView(this);scroll.addView(body);
         new AlertDialog.Builder(this).setTitle("Memories on this device").setView(scroll)
             .setNeutralButton("Transfer / backup",(d,w)->backupMenu())
             .setNegativeButton("Manage items",(d,w)->manageMemoryCategory()).setPositiveButton("Close",null).show();
+    }
+    private void memorySearchDialog(){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Search notes, shopping, reminders");form.addView(query);
+        TextView status=text("Search stays on this device. Only saved local records are searched.",13,MUTED);form.addView(status);
+        TextView results=text("",15,INK);results.setTextIsSelectable(true);
+        ScrollView scroll=new ScrollView(this);scroll.addView(results);form.addView(scroll,new LinearLayout.LayoutParams(-1,dp(250)));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Search private memory").setView(form)
+            .setPositiveButton("Search",null).setNegativeButton("Close",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                LocalStore store=new LocalStore(this);
+                var found=org.saha.ai.core.MemorySearch.search(query.getText().toString(),store.read("notes"),store.read("shopping"),ReminderReceiver.actions(this).list(),12);
+                status.setText(found.label()+" Refine your query if needed.");results.setText(found.display());
+            }catch(IllegalArgumentException e){status.setText(e.getMessage());results.setText("");}
+        }));dialog.show();
     }
     private void manageMemoryCategory(){
         new AlertDialog.Builder(this).setTitle("Manage private memory")

@@ -162,6 +162,21 @@ public class SahaSmokeRunner extends Instrumentation {
         check(archive.session(chat).title().equals("Renamed UI chat"),"UI rename persisted");
         check(archive.session(chat).turns().get(0).answer().equals("Synthetic answer"),"UI rename preserves message");
     }
+    private void verifyMemorySearchUi(Activity screen,Context target)throws Exception{
+        LocalStore store=new LocalStore(target);
+        check(store.save("notes","saha-memory-search-marker class")&&store.save("shopping","saha-memory-search-marker carrot 1 kg"),"seed two private memory matches");
+        click(screen,"Memories");
+        clickActive("Search private memory",false);
+        awaitActive(n->"Search private memory".equals(String.valueOf(n.getText())),"memory search title");
+        enterActive("SAHA-MEMORY-SEARCH-MARKER");
+        clickActive("Search",false);
+        awaitActive(n->String.valueOf(n.getText()).contains("2 local matches; showing 2"),"two matching memory records");
+        var found=awaitActive(n->String.valueOf(n.getText()).contains("Note: saha-memory-search-marker class")&&String.valueOf(n.getText()).contains("Shopping: saha-memory-search-marker carrot 1 kg"),"read-only private memory results");
+        check(found!=null,"memory search returned categorized exact matches");
+        clickActive("Close",false);clickActive("Close",false);
+        waitForIdleSync();
+        runOnMainSync(()->{command(screen,"find memory saha-memory-search-marker");check(hasText(screen,"carrot 1 kg"),"typed memory search returns local quantity");});
+    }
     private android.app.PendingIntent foregroundStopAction(NotificationManager nm){
         for(StatusBarNotification entry:nm.getActiveNotifications()){
             if(entry.getId()!=10||entry.getNotification().actions==null)continue;
@@ -384,6 +399,7 @@ public class SahaSmokeRunner extends Instrumentation {
             check(!next.equals(chat)&&reopened.session(next).turns().isEmpty(),"new conversation independent");
             check(reopened.select(chat)&&reopened.current().equals(chat),"select recent conversation");
             verifyChatSearchUi(b,reopened,chat);
+            verifyMemorySearchUi(b,target);
             check(reopened.clear()&&reopened.sessions().isEmpty(),"explicit chat clear works");
             LocalEnginePreferences trial=new LocalEnginePreferences(target);
             check(trial.selected()==org.saha.ai.core.LocalEngineCandidate.LLAMA_CPP,"llama trial default");
