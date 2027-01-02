@@ -495,7 +495,7 @@ public class MainActivity extends Activity {
         var rows=new ReminderStore(this).all();rows.sort(java.util.Comparator.comparing(r->r.when));
         String[] labels=new String[rows.size()];
         for(int i=0;i<labels.length;i++){
-            var r=rows.get(i);labels[i]=r.when.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" • "+r.message;
+            var r=rows.get(i);labels[i]=r.when.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" • "+r.message+r.recurrence();
         }
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Manage reminders")
             .setPositiveButton("Add reminder",(d,w)->newReminderDialog()).setNegativeButton("Close",null);
@@ -514,18 +514,20 @@ public class MainActivity extends Activity {
     private void reminderForm(ReminderStore.Record selected){
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
         EditText message=new EditText(this);message.setHint("What should I remind you about?");if(selected!=null)message.setText(selected.message);form.addView(message);
+        java.time.ZoneId zone=selected!=null&&selected.daily()?selected.dailyZone:java.time.ZoneId.systemDefault();
         EditText dateTime=new EditText(this);dateTime.setSingleLine(true);dateTime.setHint("YYYY-MM-DD HH:mm");
-        dateTime.setText((selected==null?java.time.LocalDateTime.now().plusMinutes(10):java.time.LocalDateTime.ofInstant(selected.when,java.time.ZoneId.systemDefault())).format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")));form.addView(dateTime);
-        TextView status=text("Time zone: "+java.time.ZoneId.systemDefault()+". Phone battery and notification permissions can delay delivery.",13,MUTED);form.addView(status);
+        dateTime.setText((selected==null?java.time.LocalDateTime.now().plusMinutes(10):java.time.LocalDateTime.ofInstant(selected.when,zone)).format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")));form.addView(dateTime);
+        CheckBox daily=new CheckBox(this);daily.setText("Repeat daily at this time");daily.setChecked(selected!=null&&selected.daily());form.addView(daily);
+        TextView status=text("Time zone: "+zone+". Daily reminders use this zone; ambiguous clock-change days are skipped. Phone battery and notification permissions can delay delivery.",13,MUTED);form.addView(status);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(selected==null?"Add a local reminder":"Edit local reminder").setView(form)
             .setPositiveButton(selected==null?"Set reminder":"Save changes",null).setNegativeButton("Cancel",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
-                var request=ReminderInput.parse(message.getText().toString(),dateTime.getText().toString(),Clock.systemDefaultZone());
+                var request=ReminderInput.parse(message.getText().toString(),dateTime.getText().toString(),Clock.system(zone));
                 if(selected==null){
-                    if(!ReminderReceiver.schedule(this,request.message(),request.when())){status.setText("Reminder not set. Check exact alarm and notification permissions.");return;}
+                    if(!(daily.isChecked()?ReminderReceiver.scheduleDaily(this,request.message(),request.when(),request.when().atZone(zone).toLocalTime(),zone):ReminderReceiver.schedule(this,request.message(),request.when()))){status.setText("Reminder not set. Check exact alarm and notification permissions.");return;}
                 }else{
-                    var result=ReminderReceiver.rescheduleSelected(this,selected,request.message(),request.when());
+                    var result=ReminderReceiver.rescheduleSelected(this,selected,request.message(),request.when(),daily.isChecked(),zone);
                     if(result==ReminderReceiver.EditResult.STALE){status.setText("This reminder changed or was already due. Close and reopen the list.");return;}
                     if(result==ReminderReceiver.EditResult.UNAVAILABLE){status.setText("Update not scheduled. Original reminder kept. Check notification and exact alarm permissions.");return;}
                     if(result==ReminderReceiver.EditResult.STORAGE_FAILURE){status.setText("Storage error. Review your reminders before retrying.");return;}

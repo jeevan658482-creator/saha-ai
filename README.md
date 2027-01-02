@@ -123,3 +123,7 @@ The primary default candidate is Qwen2.5-1.5B-Instruct Q3_K_M (advisory only). A
 ### Confirmed in-app model downloads
 
 Connections → Local engine → Download model (recommended) lists three pinned Apache-2.0 GGUF candidates. Qwen2.5 is preselected for the lightweight desktop trial, not activated. Review the model size and network, then explicitly confirm Download. By default only validated unmetered networks are allowed; each transfer binds to its permitted network and stops if the network is lost. Metered transfer requires a separate checkbox each time. The exact file length and full SHA-256 must match before atomic private replacement; cancellation or failure retains the old copy. Existing import/removal and engine/profile choices are unchanged. No automatic download, provider change, model execution or physical-phone performance claim.
+
+### Daily reminders
+
+Say `remind me daily at 7:30 am to study` or choose **Repeat daily at this time** when adding/editing a reminder. The next single occurrence is persisted in the time zone shown at scheduling. Days when the chosen wall-clock time is ambiguous or nonexistent are skipped. A missed daily reminder produces at most one missed notification, then advances to the next future occurrence; snooze is independent of the next daily occurrence. Cancel the series in Manage reminders. Delivery still depends on Android permissions, battery policies and device reliability; no network required. Recurring shopping-list snapshots are not supported.

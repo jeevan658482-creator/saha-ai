@@ -14,6 +14,8 @@ public final class DirectCommand {
     private static final String TIME="(?:\\d{1,2}:\\d{2}(?:\\s*(?:am|pm))?|\\d{1,2}\\s*(?:am|pm))";
     private static final String TIMES=TIME+"(?:\\s+and\\s+(?:at )?"+TIME+")*";
     private static final String DATE="(?:today|tomorrow|\\d{4}-\\d{2}-\\d{2})";
+    private static final Pattern DAILY=Pattern.compile("^remind me (?:every day|daily) at ("+TIME+") to (.+)$",I);
+    private static final Pattern DAILY_TRAILING=Pattern.compile("^remind me to (.+?) (?:every day|daily) at ("+TIME+")$",I);
     private static final Pattern REMINDER=Pattern.compile("^remind me to (.+?)\\s+(?:("+DATE+")\\s+)?at ("+TIMES+")$",I);
     private static final Pattern REMINDER_AFTER=Pattern.compile("^remind me to (.+?)\\s+at ("+TIMES+")\\s+("+DATE+")$",I);
     private static final Pattern HOUR=Pattern.compile("(?i)\\b(\\d{1,2})(?=\\s*(?:am|pm)\\b)");
@@ -32,6 +34,9 @@ public final class DirectCommand {
         if(lower.equals("show my reminders")||lower.equals("show reminders")||lower.equals("what are my reminders?"))return "read reminders";
         Matcher note=NOTE.matcher(text);if(note.matches())return "note "+note.group(1);
         Matcher shop=SHOPPING.matcher(text);if(shop.matches())return "shopping "+shop.group(1);
+        Matcher daily=DAILY.matcher(text),dailyTrailing=DAILY_TRAILING.matcher(text);
+        if(daily.matches())return daily(daily.group(1),daily.group(2));
+        if(dailyTrailing.matches())return daily(dailyTrailing.group(2),dailyTrailing.group(1));
         Matcher before=REMINDER.matcher(text),after=REMINDER_AFTER.matcher(text);
         if(before.matches())return reminder(before.group(2),before.group(3),before.group(1));
         if(after.matches())return reminder(after.group(3),after.group(2),after.group(1));
@@ -41,6 +46,10 @@ public final class DirectCommand {
         return text;
     }
     private static String stripQuestion(String name){return name.endsWith("?")?name.substring(0,name.length()-1).trim():name;}
+    private static String daily(String time,String message){
+        if(!time.contains(":"))time=HOUR.matcher(time).replaceFirst("$1:00");
+        return "remind me daily at "+time+" to "+message;
+    }
     private static String reminder(String date,String times,String message){
         // Canonicalize hour-only AM/PM values only in the time segment; preserve the note verbatim.
         String[] parts=times.split("(?i)\\s+and\\s+(?:at )?");

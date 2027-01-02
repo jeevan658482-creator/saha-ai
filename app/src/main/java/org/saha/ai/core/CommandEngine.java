@@ -12,6 +12,7 @@ public final class CommandEngine {
     }
     public interface Reminders {
         boolean schedule(String message, Instant when);
+        default boolean scheduleDaily(String message,Instant first,LocalTime time,ZoneId zone){return false;}
         default List<String> list(){ return Collections.emptyList(); }
         default String cancelAt(Instant when){ return "No matching reminder."; }
     }
@@ -20,6 +21,8 @@ public final class CommandEngine {
     private static final Pattern REMIND = Pattern.compile(
             "^remind me (?:(?:on )?("+DATE+")\\s+)?(?:at )?("+TIME+"(?:\\s+and\\s+(?:at )?"+TIME+")*)\\s+(?:to\\s+)?(.+)$",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern DAILY=Pattern.compile("^remind me (?:every day|daily) at ("+TIME+") to (.+)$",Pattern.CASE_INSENSITIVE);
+    private static final Pattern DAILY_AFTER=Pattern.compile("^remind me to (.+?) (?:every day|daily) at ("+TIME+")$",Pattern.CASE_INSENSITIVE);
     private static final Pattern TIME_PART = Pattern.compile(
             "^(\\d{1,2}):(\\d{2})(?:\\s*(am|pm))?$", Pattern.CASE_INSENSITIVE);
     public interface DraftActions {
@@ -73,7 +76,7 @@ public final class CommandEngine {
         }
         String lower = text.toLowerCase(Locale.ROOT);
         if(lower.equals("help")||lower.equals("commands")||lower.equals("ಸಹಾಯ"))
-            return "Try: calculate 17 + 26; calculate 15% off 240; note buy milk; shopping list; read notes; find memory milk; remind me tomorrow at 16:20 to meeting; remind me tomorrow at 18:00 to read shopping list; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; search web <query>; search maps <place>; dial <number>; draft email subject | message; draft SMS <message>; ask AI a question (only when connected).";
+            return "Try: calculate 17 + 26; calculate 15% off 240; note buy milk; shopping list; read notes; find memory milk; remind me tomorrow at 16:20 to meeting; remind me daily at 07:30 to study; remind me tomorrow at 18:00 to read shopping list; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; search web <query>; search maps <place>; dial <number>; draft email subject | message; draft SMS <message>; ask AI a question (only when connected).";
         String calculation=OfflineCalculator.command(text);
         if(calculation!=null)return calculation;
         if(lower.equals("find memory")||text.equals("ನೆನಪು ಹುಡುಕು"))return "What saved memory should I find?";
@@ -162,6 +165,19 @@ public final class CommandEngine {
         if (lower.startsWith("shopping ") || lower.startsWith("add to shopping list ")) {
             int length = lower.startsWith("shopping ") ? 9 : 21;
             return save("shopping", text.substring(length).trim());
+        }
+        Matcher daily=DAILY.matcher(text),dailyAfter=DAILY_AFTER.matcher(text);
+        boolean dailyFirst=daily.matches();
+        if(dailyFirst||dailyAfter.matches()){
+            LocalTime time=parseClockTime(dailyFirst?daily.group(1):dailyAfter.group(2));
+            String message=(dailyFirst?daily.group(2):dailyAfter.group(1)).trim();
+            if(time==null||message.isEmpty())return "Use an explicit daily time and reminder text.";
+            if(Set.of("shopping list","my shopping list","read shopping list","read my shopping list","show shopping list").contains(message.toLowerCase(Locale.ROOT)))
+                return "Daily shopping-list snapshots are not supported yet. Set a one-time shopping list reminder, or use explicit daily reminder text.";
+            ZoneId zone=clock.getZone();
+            Instant first=DailyReminder.nextAfter(clock.instant(),time,zone);
+            boolean ok=reminders.scheduleDaily(message,first,time,zone);
+            return ok?"Daily reminder set at "+time+" ("+zone+"). Next: "+first.atZone(zone).toLocalDate()+". Cancel it in Manage reminders to stop repeating.":"Daily reminder not set. Check notification and exact alarm permissions.";
         }
         Matcher m = REMIND.matcher(text);
         if (m.matches()) {

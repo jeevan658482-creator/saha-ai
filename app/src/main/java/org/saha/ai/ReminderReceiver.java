@@ -4,7 +4,8 @@ import android.app.*;
 import android.content.*;
 import android.net.Uri;
 import android.os.Build;
-import java.time.Instant;
+import java.time.*;
+import org.saha.ai.core.DailyReminder;
 import java.util.UUID;
 
 public class ReminderReceiver extends BroadcastReceiver {
@@ -26,12 +27,13 @@ public class ReminderReceiver extends BroadcastReceiver {
     static org.saha.ai.core.CommandEngine.Reminders actions(Context context) {
         return new org.saha.ai.core.CommandEngine.Reminders(){
             @Override public boolean schedule(String msg,Instant t){return ReminderReceiver.schedule(context,msg,t);}
+            @Override public boolean scheduleDaily(String msg,Instant first,LocalTime time,ZoneId zone){return ReminderReceiver.scheduleDaily(context,msg,first,time,zone);}
             @Override public java.util.List<String> list(){
                 java.util.List<ReminderStore.Record> rows=new ReminderStore(context).all();
                 rows.sort(java.util.Comparator.comparing(r->r.when));
                 java.util.List<String> out=new java.util.ArrayList<>();
                 for(ReminderStore.Record r:rows)
-                    out.add(r.when.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" "+r.message);
+                    out.add(r.when.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" "+r.message+r.recurrence());
                 return out;
             }
             @Override public String cancelAt(Instant instant){
@@ -50,7 +52,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         if(expected==null)return false;
         synchronized(LOCK){
             ReminderStore store=new ReminderStore(context);ReminderStore.Record current=store.get(expected.id);
-            if(current==null||!current.when.equals(expected.when)||!current.message.equals(expected.message))return false;
+            if(current==null||!current.matches(expected))return false;
             if(!store.remove(current.id))return false;
             cancelAlarm(context,current.id);
             return true;
@@ -62,14 +64,20 @@ public class ReminderReceiver extends BroadcastReceiver {
      * replacement is persisted; no cancellation or guessed matching by time.
      */
     static EditResult rescheduleSelected(Context context,ReminderStore.Record expected,String message,Instant when){
+        return rescheduleSelected(context,expected,message,when,expected!=null&&expected.daily(),expected!=null&&expected.daily()?expected.dailyZone:ZoneId.systemDefault());
+    }
+    static EditResult rescheduleSelected(Context context,ReminderStore.Record expected,String message,Instant when,boolean daily,ZoneId zone){
         synchronized(LOCK){
             if(expected==null)return EditResult.STALE;
             ReminderStore store=new ReminderStore(context);ReminderStore.Record current=store.get(expected.id);
             Instant now=Instant.now();
-            if(current==null||!current.when.equals(expected.when)||!current.message.equals(expected.message)||!current.when.isAfter(now))return EditResult.STALE;
+            if(current==null||!current.matches(expected)||!current.when.isAfter(now))return EditResult.STALE;
             if(message==null||message.trim().isEmpty()||message.length()>2000||when==null||!when.isAfter(now))return EditResult.UNAVAILABLE;
-            if(current.when.equals(when)&&current.message.equals(message))return EditResult.UNCHANGED;
-            ReminderStore.Record replacement=new ReminderStore.Record(UUID.randomUUID().toString(),message,when);
+            LocalTime time=daily?when.atZone(zone).toLocalTime():null;
+            ZoneId dailyZone=daily?zone:null;
+            if(current.when.equals(when)&&current.message.equals(message)&&java.util.Objects.equals(current.dailyTime,time)&&java.util.Objects.equals(current.dailyZone,dailyZone))return EditResult.UNCHANGED;
+            if(daily&&zone.getRules().getValidOffsets(when.atZone(zone).toLocalDateTime()).size()!=1)return EditResult.UNAVAILABLE;
+            ReminderStore.Record replacement=new ReminderStore.Record(UUID.randomUUID().toString(),message,when,time,dailyZone);
             if(!scheduleExisting(context,replacement))return EditResult.UNAVAILABLE;
             if(!store.replace(current,replacement)){
                 // Restore old in-memory record if a SharedPreferences disk commit failed.
@@ -90,10 +98,15 @@ public class ReminderReceiver extends BroadcastReceiver {
         return new Intent(context,ReminderReceiver.class).setAction(ACTION).setData(Uri.parse("saha-reminder://"+id));
     }
     static boolean schedule(Context context, String message, Instant when) {
+        return scheduleDaily(context,message,when,null,null);
+    }
+    static boolean scheduleDaily(Context context,String message,Instant when,LocalTime dailyTime,ZoneId dailyZone){
         synchronized(LOCK){
         if (!canSchedule(context) || !when.isAfter(Instant.now())) return false;
         ReminderStore store=new ReminderStore(context);
-        ReminderStore.Record record=new ReminderStore.Record(UUID.randomUUID().toString(),message,when);
+        if((dailyTime==null)!=(dailyZone==null))return false;
+        if(dailyTime!=null&&(!when.atZone(dailyZone).toLocalTime().equals(dailyTime)||dailyZone.getRules().getValidOffsets(when.atZone(dailyZone).toLocalDateTime()).size()!=1))return false;
+        ReminderStore.Record record=new ReminderStore.Record(UUID.randomUUID().toString(),message,when,dailyTime,dailyZone);
         if(!store.put(record)) return false;
         if(!scheduleExisting(context,record)){store.remove(record.id);return false;}
         return true;
@@ -138,8 +151,23 @@ public class ReminderReceiver extends BroadcastReceiver {
                     .setAuthenticationRequired(true).build());
             }
         }
-        nm.notify(record.id,1,builder.build());
-        store.remove(record.id);
+        if(record.daily()){
+            // Fresh alarm identity per occurrence makes old broadcasts and snooze actions non-repeating.
+            Instant next=DailyReminder.nextAfter(Instant.now(),record.dailyTime,record.dailyZone);
+            ReminderStore.Record replacement=new ReminderStore.Record(UUID.randomUUID().toString(),record.message,next,record.dailyTime,record.dailyZone);
+            boolean armed=scheduleExisting(context,replacement);
+            if(!store.replace(record,replacement)){
+                store.restoreOriginal(record,replacement.id);
+                if(armed)cancelAlarm(context,replacement.id);
+                return;
+            }
+            cancelAlarm(context,record.id);
+            // If permission vanished, pending next occurrence remains stored; restore re-arms it.
+            nm.notify(record.id,1,builder.build());
+        }else{
+            nm.notify(record.id,1,builder.build());
+            store.remove(record.id);
+        }
     }
     /** Only a still-active, private Saha reminder notification can be snoozed.
      * No message is carried in the action intent; use the app's own notification.
