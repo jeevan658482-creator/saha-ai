@@ -270,7 +270,7 @@ public class SahaSmokeRunner extends Instrumentation {
                 java.io.File fixture=new java.io.File(target.getCacheDir(),"saha-smoke-fixture.gguf");
                 java.io.File directory=new java.io.File(target.getNoBackupFilesDir(),"llama-model-trial");
                 try(java.io.FileInputStream in=new java.io.FileInputStream(fixture)){
-                    check(org.saha.ai.core.LocalModelImport.copyGguf(in,directory,1048576)>4,"generated fixture imported");
+                    check(org.saha.ai.core.LocalModelImport.copyChecked(in,directory,false,fixture.length(),()->target.getNoBackupFilesDir().getUsableSpace())>4,"generated fixture imported with actual storage preflight");
                 }
                 String answer=LlamaTrialNative.infer(directory,new java.io.File(directory,"chosen-model.gguf"),"Synthetic local test");
                 check(answer.trim().matches("A+"),"JNI returned expected synthetic tokens");
@@ -291,6 +291,16 @@ public class SahaSmokeRunner extends Instrumentation {
                     }
                     check(saved,"standard app local chat produced and saved synthetic inference");
                     check(!new ConnectionSettings(target).isEnabled(),"local chat did not activate a remote connection");
+                    String fingerprint=org.saha.ai.core.EngineBenchmark.fingerprint(fixture,()->false);
+                    click(screen,"Connections");
+                    clickActive("Local engine",false);
+                    clickActive("Manage llama.cpp model",false);
+                    clickActive("Manage imported model",false);
+                    clickActive("Inspect model fingerprint",false);
+                    check(awaitActive(n->String.valueOf(n.getText()).contains("SHA-256: "+fingerprint)&&String.valueOf(n.getText()).contains("Unrecognized checksum"),"synthetic imported file fingerprint")!=null,"actual private bytes fingerprinted and unknown label honest");
+                    clickActive("Close",false);
+                    check(!new ConnectionSettings(target).isEnabled(),"inspection did not enable HTTPS");
+
                 }
                 result.putString("stream","\nSAHA_LLAMA_FIXTURE_PASS "+checks+" checks; untrained fixture only\n");
                 finish(Activity.RESULT_OK,result);return;

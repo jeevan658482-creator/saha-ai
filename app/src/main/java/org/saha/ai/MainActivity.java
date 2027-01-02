@@ -995,8 +995,9 @@ public class MainActivity extends Activity {
         File model=importedModel(liteRt);long bytes=model.length(),modified=model.lastModified();
         if(!model.isFile()){Toast.makeText(this,"No model imported.",Toast.LENGTH_SHORT).show();return;}
         new AlertDialog.Builder(this).setTitle("Imported model • "+modelSize(bytes))
-            .setItems(new String[]{"Run local question","Remove private model copy"},(d,w)->{
+            .setItems(new String[]{"Run local question","Inspect model fingerprint","Remove private model copy"},(d,w)->{
                 if(w==0){localQuestionDialog(liteRt);return;}
+                if(w==1){modelIdentityDialog(liteRt);return;}
                 new AlertDialog.Builder(this).setTitle("Remove imported model?")
                     .setMessage("This removes only Saha's private copy. Your original file, notes and chats stay unchanged. No download will start.")
                     .setPositiveButton("Remove",(x,y)->{
@@ -1009,6 +1010,31 @@ public class MainActivity extends Activity {
                         if(localTask==null)Toast.makeText(this,"Another local task is in progress.",Toast.LENGTH_SHORT).show();
                     }).setNegativeButton("Cancel",null).show();
             }).setNegativeButton("Close",null).show();
+    }
+    private void modelIdentityDialog(boolean liteRt){
+        if(LocalJobs.busy()){Toast.makeText(this,"A local task is still running.",Toast.LENGTH_SHORT).show();return;}
+        File model=importedModel(liteRt);
+        if(!model.isFile()){Toast.makeText(this,"Choose a model file first.",Toast.LENGTH_SHORT).show();return;}
+        TextView detail=text("Fingerprinting the actual imported copy locally…",15,INK);detail.setTextIsSelectable(true);detail.setPadding(dp(12),dp(8),dp(12),dp(8));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Imported model identity").setView(detail).setPositiveButton("Close",null).create();
+        java.util.concurrent.atomic.AtomicBoolean stopped=new java.util.concurrent.atomic.AtomicBoolean(false);
+        dialog.setOnDismissListener(d->{stopped.set(true);});
+        dialog.show();
+        localTask=LocalJobs.submit(localTrialWorker,this,()->{
+            String result;
+            try{String sha=EngineBenchmark.fingerprint(model,()->stopped.get()||Thread.currentThread().isInterrupted());
+                result="Imported private file: "+modelSize(model.length())+"\nSHA-256: "+sha+"\n"+org.saha.ai.core.ModelIdentity.label(sha)+"\nNo model was loaded, changed or sent.";
+            }catch(Exception ex){result="Model fingerprint could not be read.";}
+            final String ready=result;runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing()&&!stopped.get())detail.setText(ready);});
+        },()->stopped.set(true));
+        if(localTask==null)detail.setText("Another local task is in progress.");
+    }
+    /** A file provider may omit or misreport size; the copy still checks stream and storage. */
+    private long selectedDocumentSize(Uri uri){
+        try(android.database.Cursor row=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.SIZE},null,null,null)){
+            if(row!=null&&row.moveToFirst()&&!row.isNull(0)){long bytes=row.getLong(0);return bytes<0?-1:bytes;}
+        }catch(RuntimeException ignored){}
+        return -1;
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
@@ -1026,11 +1052,16 @@ public class MainActivity extends Activity {
         Toast.makeText(this,"Importing the selected file privately; no network download requested by Saha.",Toast.LENGTH_LONG).show();
         localTask=LocalJobs.submit(localTrialWorker,this,()->{
             String message;
-            try(InputStream stream=getContentResolver().openInputStream(uri)){
-                long size=liteRt?LocalModelImport.copyLiteRt(stream,modelDirectory(true),LocalModelImport.MAX_BYTES)
-                    :LocalModelImport.copyGguf(stream,modelDirectory(false),LocalModelImport.MAX_BYTES);
-                message="Model imported ("+modelSize(size)+"). Open the appropriate trial to run a local question.";
-            }catch(Exception e){message="Could not import model. Existing model was not replaced.";}
+            long declared=selectedDocumentSize(uri);
+            java.util.function.LongSupplier free=()->getNoBackupFilesDir().getUsableSpace();
+            try{
+                // Validate available space and known size before opening the document stream.
+                LocalModelImport.allowedCopyBytes(declared,free.getAsLong());
+                try(InputStream stream=getContentResolver().openInputStream(uri)){
+                    long size=LocalModelImport.copyChecked(stream,modelDirectory(liteRt),liteRt,declared,free);
+                    message="Model imported ("+modelSize(size)+"). Open Inspect model fingerprint to identify the exact copy.";
+                }
+            }catch(Exception e){message="Could not import model. Check document size (2 GiB limit), free storage and format. Existing model was not replaced.";}
             final String result=message;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){refreshConnectionStatus();Toast.makeText(this,result,Toast.LENGTH_LONG).show();}});
         },()->{});
         if(localTask==null)Toast.makeText(this,"Another local task is in progress.",Toast.LENGTH_SHORT).show();
