@@ -27,7 +27,7 @@ with TemporaryDirectory(prefix="saha-web-ui-") as data:
             for page in (p,q):page.on("pageerror",lambda exc:errors.append(str(exc)))
             def open_account(page):
                 page.goto(base)
-                page.get_by_role("button",name="Sign in",exact=True).click()
+                page.get_by_role("button",name="Open Saha AI",exact=True).click()
                 expect(page.locator("#auth-form")).to_be_visible()
             def create(page,email,name):
                 open_account(page)

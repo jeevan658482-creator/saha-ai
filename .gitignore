@@ -15,3 +15,4 @@ local.properties
 saha-web-data/
 *.sqlite-wal
 *.sqlite-shm
+*.sqlite
