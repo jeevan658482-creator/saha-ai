@@ -3,7 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
 import datetime, os, socket, subprocess, time, urllib.request, threading, json
-from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler, SimpleHTTPRequestHandler
+from functools import partial
 
 class Fixture(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -16,6 +17,9 @@ fixture=ThreadingHTTPServer(("127.0.0.1",0),Fixture) if os.getenv("SAHA_BROWSER_
 if fixture:threading.Thread(target=fixture.serve_forever,daemon=True).start()
 
 root=Path(__file__).resolve().parents[2]
+LATEST_APK='https://github.com/jeevan658482-creator/saha-ai/releases/latest/download/Saha-AI.apk'
+static=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root/'web')))
+threading.Thread(target=static.serve_forever,daemon=True).start()
 with TemporaryDirectory(prefix="saha-web-ui-") as data:
     with socket.socket() as s:
         s.bind(("127.0.0.1",0))
@@ -38,6 +42,30 @@ with TemporaryDirectory(prefix="saha-web-ui-") as data:
             p=a.new_page();q=b.new_page()
             errors=[]
             for page in (p,q):page.on("pageerror",lambda exc:errors.append(str(exc)))
+            def check_install(page):
+                requests=[]
+                def mocked_apk(route):
+                    requests.append(route.request.url)
+                    route.fulfill(status=204)
+                page.route('**/releases/**',mocked_apk)
+                expect(page.get_by_role('link',name='Download official APK')).to_have_count(0)
+                page.get_by_role('button',name='Install Android app',exact=True).click()
+                dialog=page.get_by_role('dialog',name='Install Saha AI for Android')
+                expect(dialog).to_be_visible()
+                expect(dialog.get_by_text('Download starts only when you tap',exact=False)).to_be_visible()
+                expect(dialog.get_by_text('Android will ask for installation approval.',exact=False)).to_be_visible()
+                link=dialog.get_by_role('link',name='Download official APK')
+                expect(link).to_have_attribute('href',LATEST_APK)
+                assert not requests,requests
+                with page.expect_request(LATEST_APK):link.click()
+                assert requests==[LATEST_APK],requests
+                dialog.get_by_role('button',name='Close',exact=True).last.click()
+                page.unroute('**/releases/**',mocked_apk)
+            # Verify the design preview link without reaching GitHub or downloading an APK.
+            preview=browser.new_page()
+            preview.goto(f'http://127.0.0.1:{static.server_port}')
+            check_install(preview)
+            preview.close()
             def open_account(page):
                 page.goto(base)
                 page.get_by_role("button",name="Open Saha AI",exact=True).click()
@@ -51,6 +79,7 @@ with TemporaryDirectory(prefix="saha-web-ui-") as data:
                 page.locator("#auth-form button").click()
                 expect(page.locator(".workspace")).to_be_visible()
             create(p,"alice@example.invalid","<img src=x onerror=alert(1)>")
+            check_install(p)
             expect(p.locator(".profile-info b")).to_have_text("<img src=x onerror=alert(1)>")
             expect(p.locator(".profile img")).to_have_count(0)
             p.get_by_role("button",name="Memories",exact=True).click()
@@ -180,7 +209,8 @@ with TemporaryDirectory(prefix="saha-web-ui-") as data:
             expect(q.get_by_text("No saved memories.",exact=True)).to_be_visible()
             assert errors==[],errors
             browser.close()
-        print("Browser smoke PASS: real signup/login/logout, desktop + mobile navigation, dark theme, private persistence, cross-tab sign-out/erase, private export, rejected confirmation and password, account deletion, escaped rendering and "+("explicit synthetic AI fixture." if fixture else "no AI provider."))
+        print("Browser smoke PASS: real signup/login/logout, desktop + mobile navigation, dark theme, private persistence, cross-tab sign-out/erase, private export, rejected confirmation and password, account deletion, escaped rendering, explicit latest APK link (mocked, both entry points) and "+("explicit synthetic AI fixture." if fixture else "no AI provider."))
     finally:
         server.terminate();server.wait(timeout=10)
+        static.shutdown();static.server_close()
         if fixture:fixture.shutdown();fixture.server_close()
