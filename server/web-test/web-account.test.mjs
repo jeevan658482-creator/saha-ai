@@ -108,3 +108,38 @@ test('disabled provider never invents a response or changes the workspace',async
  assert.equal(a.data.localAiConfigured,false);assert.equal((await action(req,a,{type:'ask-local-ai',chatId:null,text:'test'})).status,503);
  assert.equal((await req('/api/session',undefined,opts(a))).data.revision,0);
 });
+
+test('private data export, explicit password-confirmed erase and session revocation',async t=>{
+ const {req,dataDir}=await fixture(t);
+ let a=await signup(req,'erase-alice@example.invalid'),b=await signup(req,'erase-bob@example.invalid');const aCookie=a.cookie;
+ const pass='test only strong passphrase';
+ const doA=async x=>{const r=await action(req,a,x);assert.equal(r.status,200);a={...r,cookie:aCookie}};
+ await doA({type:'save-note',text:'Alice synthetic memory'});
+ await doA({type:'add-shopping',text:'Alice synthetic groceries'});
+ await doA({type:'add-reminder',text:'Alice synthetic plan',time:new Date(Date.now()+86400000).toISOString()});
+ await doA({type:'send-message',chatId:null,text:'read notes'});
+ const br=await action(req,b,{type:'save-note',text:'Bob synthetic memory'});assert.equal(br.status,200);b={...br,cookie:b.cookie};
+ const exported=await req('/api/export',{},opts(a));assert.equal(exported.status,200);assert.match(exported.headers.get('content-disposition'),/attachment/);assert.equal(exported.headers.get('cache-control'),'no-store');assert.equal(exported.data.version,1);assert.deepEqual(exported.data.workspace,a.data.data);assert.deepEqual(Object.keys(exported.data).sort(),['exportedAt','format','version','workspace']);
+ assert.equal((await req('/api/export',{userId:'bob'},opts(a))).status,400);
+ assert.equal((await req('/api/export',{}, {cookie:opts(a).cookie,csrf:b.data.csrf})).status,403);
+ assert.equal((await req('/api/export',{})).status,401);
+ const second=await req('/api/login',{email:'erase-alice@example.invalid',password:pass});assert.equal(second.status,200);
+ const erase=(session,scope,confirmation,password=pass,extra={})=>req('/api/erase',{scope,confirmation,password,...extra},opts(session));
+ assert.equal((await erase(a,'workspace','clear')).status,400);
+ assert.equal((await erase(a,'account','DELETE MY ACCOUNT','wrong password')).status,403);
+ assert.equal((await erase(a,'account','DELETE MY ACCOUNT',pass,{userId:'bob'})).status,400);
+ assert.equal((await req('/api/erase',{scope:'account',confirmation:'DELETE MY ACCOUNT',password:pass},{cookie:opts(a).cookie,csrf:b.data.csrf})).status,403);
+ assert.deepEqual((await req('/api/export',{},opts(a))).data.workspace,a.data.data);
+ const cleared=await erase(a,'workspace','CLEAR MY WORKSPACE');assert.equal(cleared.status,200);assert.equal(cleared.data.erased,'workspace');assert.match(cleared.cookie,/Max-Age=0/);
+ for(const session of [a,second]){assert.equal((await req('/api/session',undefined,opts(session))).data.authenticated,false);assert.equal((await req('/api/export',{},opts(session))).status,401)}
+ const login=await req('/api/login',{email:'erase-alice@example.invalid',password:pass});assert.equal(login.status,200);assert.deepEqual(login.data.data,{notes:[],shopping:[],reminders:[],chats:[]});
+ const next=await action(req,login,{type:'save-note',text:'after clear'});assert.equal(next.status,200);
+ const deleted=await erase(login,'account','DELETE MY ACCOUNT');assert.equal(deleted.status,200);assert.equal(deleted.data.erased,'account');
+ assert.equal((await req('/api/login',{email:'erase-alice@example.invalid',password:pass})).status,401);
+ assert.equal((await req('/api/session',undefined,opts(login))).data.authenticated,false);
+ assert.deepEqual((await req('/api/export',{},opts(b))).data.workspace,b.data.data);
+ const db=new DatabaseSync(path.join(dataDir,'workspace.sqlite'),{readOnly:true});
+ assert.equal(db.prepare('SELECT count(*) n FROM users WHERE email=?').get('erase-alice@example.invalid').n,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM workspaces').get().n,1);
+ assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n,1);db.close();
+});

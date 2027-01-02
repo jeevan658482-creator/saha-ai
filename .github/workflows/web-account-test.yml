@@ -2,7 +2,7 @@ name: Web account foundation tests
 on:
   workflow_dispatch:
   push:
-    branches: [main, work/web-account-foundation, work/web-local-ai]
+    branches: [main, work/web-account-foundation, work/web-local-ai, work/web-privacy-controls]
     paths:
       - 'server/web-account.mjs'
       - 'server/web-local-provider.mjs'
