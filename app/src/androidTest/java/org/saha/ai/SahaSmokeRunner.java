@@ -72,9 +72,30 @@ public class SahaSmokeRunner extends Instrumentation {
         while(android.os.SystemClock.elapsedRealtime()<cleanup&&store.all().stream().anyMatch(r->r.message.equals(label)))
             Thread.sleep(100);
         check(store.all().stream().noneMatch(r->r.message.equals(label)),"delivered record removed");
-        for(StatusBarNotification notification:nm.getActiveNotifications())
-            if(label.contentEquals(String.valueOf(notification.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT))))
-                nm.cancel(notification.getTag(),notification.getId());
+        // Exercise the real notification PendingIntent, not a direct receiver call.
+        StatusBarNotification delivered=java.util.Arrays.stream(nm.getActiveNotifications()).filter(n->label.contentEquals(String.valueOf(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT)))).findFirst().orElseThrow();
+        android.app.PendingIntent snooze5=null,snooze10=null;
+        for(android.app.Notification.Action action:delivered.getNotification().actions){
+            if("Snooze 5 min".contentEquals(action.title))snooze5=action.actionIntent;
+            if("Snooze 10 min".contentEquals(action.title))snooze10=action.actionIntent;
+        }
+        check(snooze5!=null&&snooze10!=null,"actual notification offers both snooze actions");
+        long clickedAt=System.currentTimeMillis(); snooze5.send();
+        long snoozeDeadline=android.os.SystemClock.elapsedRealtime()+10000;
+        while(android.os.SystemClock.elapsedRealtime()<snoozeDeadline&&(hasNotification(nm,label)||store.all().stream().noneMatch(r->r.message.equals(label))))Thread.sleep(100);
+        check(!hasNotification(nm,label),"original notification dismissed after saved snooze");
+        var snoozed=store.all().stream().filter(r->r.message.equals(label)).findFirst().orElseThrow();
+        check(snoozed.when.toEpochMilli()>=clickedAt+300000&&snoozed.when.toEpochMilli()<=System.currentTimeMillis()+300000,"snooze persisted five minutes after tap");
+        snooze10.send();Thread.sleep(500);
+        check(store.all().stream().filter(r->r.message.equals(label)).count()==1&&store.get(snoozed.id)!=null,"stale alternate action cannot duplicate or replace snooze");
+        check(!hasNotification(nm,label),"no early snoozed notification");
+        // Wait for real five-minute alarm delivery on the awake test emulator.
+        long deliveryDeadline=android.os.SystemClock.elapsedRealtime()+360000;
+        while(android.os.SystemClock.elapsedRealtime()<deliveryDeadline&&!hasNotification(nm,label))Thread.sleep(500);
+        check(hasNotification(nm,label)&&!Instant.now().isBefore(snoozed.when),"snooze actually delivered after persisted target");
+        snooze5.send();Thread.sleep(500);
+        check(store.all().stream().noneMatch(r->r.message.equals(label)),"original action still stale after snoozed alarm delivered");
+        for(StatusBarNotification n:nm.getActiveNotifications())if(label.contentEquals(String.valueOf(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT))))nm.cancel(n.getTag(),n.getId());
         String cancelled="synthetic-cancel-"+UUID.randomUUID();
         Instant cancelAt=Instant.ofEpochMilli(System.currentTimeMillis()+30000);
         check(ReminderReceiver.schedule(target,cancelled,cancelAt),"cancellable alarm accepted");

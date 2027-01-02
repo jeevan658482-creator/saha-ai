@@ -108,3 +108,6 @@ Settings → Choose model profile (RAM) displays Android-reported total/availabl
 
 ### Model import preflight and identity
 Before opening the selected model stream, Saha checks any declared size, the existing 2 GiB compatibility cap, and available storage with a 300 MB safety reserve. The atomic copy checks actual streamed bytes and rechecks storage; a changed/truncated document or insufficient storage aborts without replacing the existing model. Manage imported model → Inspect model fingerprint computes SHA-256 from the actual private file on demand (no inference, upload, download, or engine change). Known candidate hashes are labeled only when the bytes match; unknown fingerprints are explicitly unverified. A fingerprint does not establish Android answer quality or model safety.
+
+### Snooze a delivered reminder
+On Android 12 or later, a Saha reminder notification offers Snooze 5 min or Snooze 10 min. Android requires device authentication for the action. Saha schedules a fresh local alarm and dismisses the original only after saving the replacement; a stale action cannot replace a pending snooze. No network or new permissions. Android and OEM battery policy may delay the new notification.
