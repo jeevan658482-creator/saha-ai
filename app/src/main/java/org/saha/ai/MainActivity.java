@@ -13,6 +13,7 @@ import java.time.Clock;
 import org.saha.ai.core.CommandEngine;
 import org.saha.ai.core.LocalEngineCandidate;
 import org.saha.ai.core.LocalModelImport;
+import org.saha.ai.core.LocalModelProfile;
 import org.saha.ai.core.EngineBenchmark;
 import org.saha.ai.core.LocalJobs;
 import org.saha.ai.core.EndpointPolicy;
@@ -193,6 +194,7 @@ public class MainActivity extends Activity {
         button(advanced,"Voice language",this::voiceDialog);
         button(advanced,"WhatsApp notification access",this::notificationAccessDialog);
         button(advanced,"Local AI engine options (evaluation)",this::localEngineDialog);
+        button(advanced,"Choose model profile (RAM)",this::modelProfileDialog);
         button(advanced,"llama.cpp model trial",()->localTrialDialog(false));
         button(advanced,"LiteRT-LM model trial",()->localTrialDialog(true));
         button(advanced,"Compare local engine quality",this::benchmarkChoice);
@@ -855,7 +857,8 @@ public class MainActivity extends Activity {
         ConnectionSettings c=new ConnectionSettings(this);
         LocalEnginePreferences prefs=new LocalEnginePreferences(this);
         String detail="HTTPS AI • "+(c.isEnabled()?c.model()+" • "+c.status():"Disconnected")+
-            "\n\nLocal model candidate • "+prefs.selected().displayLabel()+
+            "\n\nLocal engine candidate • "+prefs.selected().displayLabel()+
+            "\nModel profile • "+(new ModelProfilePreferences(this).selected()==null?"Not selected":new ModelProfilePreferences(this).selected().label()+" (planning only)") +
             "\nllama.cpp: "+localModelStatus(false)+"\nLiteRT-LM: "+localModelStatus(true)+"\nMLC LLM: evaluation only (not connected)"+
             "\n\nDevice pairing • "+(new DevicePairStore(this).configured()?"Locally confirmed peer":"Not connected")+"\nUser-initiated encrypted file or private Wi-Fi transfer. Live account sync is not connected.";
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.addView(text(detail,15,INK));Button pairButton=new Button(this);pairButton.setText("Device pairing");content.addView(pairButton);ScrollView scroll=new ScrollView(this);scroll.addView(content);
@@ -909,9 +912,42 @@ public class MainActivity extends Activity {
     }
     private void localEngineMenu(){
         new AlertDialog.Builder(this).setTitle("Local AI")
-            .setItems(new String[]{"Choose engine","Manage llama.cpp model","Manage LiteRT-LM model","Compare quality"},(d,w)->{
-                if(w==0)localEngineDialog();else if(w==1)localTrialDialog(false);else if(w==2)localTrialDialog(true);else benchmarkChoice();
+            .setItems(new String[]{"Choose engine","Choose model profile (RAM)","Manage llama.cpp model","Manage LiteRT-LM model","Compare quality"},(d,w)->{
+                if(w==0)localEngineDialog();else if(w==1)modelProfileDialog();else if(w==2)localTrialDialog(false);else if(w==3)localTrialDialog(true);else benchmarkChoice();
             }).setNegativeButton("Close",null).show();
+    }
+    private LocalModelProfile.Capacity modelCapacity(){
+        try{
+            ActivityManager manager=getSystemService(ActivityManager.class);
+            if(manager==null)return new LocalModelProfile.Capacity(-1,-1,-1,-1,true,false);
+            ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();manager.getMemoryInfo(memory);
+            return new LocalModelProfile.Capacity(memory.totalMem,memory.availMem,memory.threshold,getNoBackupFilesDir().getUsableSpace(),memory.lowMemory,android.os.Process.is64Bit());
+        }catch(RuntimeException ex){return new LocalModelProfile.Capacity(-1,-1,-1,-1,true,false);}
+    }
+    private static String capacityGb(long bytes){return bytes<0?"Unknown":String.format(java.util.Locale.ROOT,"%.1f GB",bytes/(double)LocalModelProfile.GB);}
+    private void modelProfileDialog(){
+        ModelProfilePreferences prefs=new ModelProfilePreferences(this);
+        var cap=modelCapacity();var suggested=cap.suggest();
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(12),dp(8),dp(12),dp(8));
+        body.addView(text("English-first model evaluation. Estimated additional app RAM targets, not measured usage or hard limits.\n"+
+            "Total RAM: "+capacityGb(cap.totalRam())+"\nAvailable now: "+capacityGb(cap.availableRam())+"\nPrivate storage free: "+capacityGb(cap.freeStorage())+
+            "\nSystem RAM reserve: "+capacityGb(cap.reserve())+"\nSuggested budget: "+(suggested==null?"None fits current capacity":suggested.label())+
+            "\nCurrent import limit: 2 GiB per model. No model is bundled or downloaded. Engine and imported file do not change when you save a profile.",14,INK));
+        TextView selectedLabel=text("Saved profile: "+(prefs.selected()==null?"Not selected":prefs.selected().label()),14,INK);body.addView(selectedLabel);
+        for(LocalModelProfile profile:LocalModelProfile.values()){
+            body.addView(text(profile.budgetLabel()+"\n"+profile.candidate()+"\nCopy storage target: "+capacityGb(profile.storageNeeded())+"\n"+cap.assessment(profile),14,INK));
+            Button select=new Button(this);select.setText("Save "+profile.label()+" profile");select.setEnabled(cap.fits(profile));
+            body.addView(select);
+            // A profile is a planning preference, not a file selection or engine activation.
+            select.setOnClickListener(v->{
+                if(!modelCapacity().fits(profile)){Toast.makeText(this,"Capacity changed. Refresh the estimate before saving.",Toast.LENGTH_LONG).show();return;}
+                boolean ok=prefs.save(profile);if(ok)selectedLabel.setText("Saved profile: "+profile.label());Toast.makeText(this,ok?"Model profile saved. No model or engine changed.":"Could not save model profile.",Toast.LENGTH_LONG).show();
+            });
+        }
+        ScrollView list=new ScrollView(this);list.addView(body);
+        new AlertDialog.Builder(this).setTitle("Model profile and device capacity").setView(list)
+            .setNeutralButton("Refresh",(d,w)->modelProfileDialog())
+            .setPositiveButton("Close",null).setNegativeButton("Clear profile",(d,w)->{prefs.clear();}).show();
     }
     private void localEngineDialog(){
         LocalEnginePreferences prefs=new LocalEnginePreferences(this);

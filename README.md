@@ -98,3 +98,7 @@ Tap Dictate to draft to use Android's available on-device recognition and the se
 
 ### Find saved memory
 Memories → Search private memory searches local notes, shopping and pending reminder text. Use `find memory carrots` or `ನೆನಪು ಹುಡುಕು ಹಾಲು` from typed or floating commands. Search is literal and case/Unicode-normalized, requires every term in the same record, shows categorized complete results (up to 12 in the dialog, up to 3 in read-back) and clearly reports additional matches. No AI provider or network is contacted; search never edits, exports, or deletes any record.
+
+
+### English-first model planning and RAM tiers
+Settings → Choose model profile (RAM) displays Android-reported total/available RAM and free storage. Lightweight targets 1–2 GB app RAM, Recommended 3–4 GB, and Advanced 5–7 GB. These are planning targets, not measured use, guaranteed compatibility, or runtime caps. The app suggests a balanced budget only when available RAM and storage fit conservative system headroom, otherwise a lightweight budget or none. Advanced is optional planning only; the current trial import limit remains 2 GiB per model. Engine choice and explicitly imported local file remain separate. No model is automatically downloaded, loaded, switched or connected by selecting a profile. Candidate file sizes are source-reported; answer quality, RAM, latency and Android compatibility must be measured.
