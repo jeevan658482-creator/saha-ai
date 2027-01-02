@@ -99,6 +99,12 @@ final class AndroidActions implements CommandEngine.DraftActions {
         }
         return false;
     }
+    @Override public boolean timer(String label,int seconds){
+        if(seconds<1||seconds>86400||label==null||label.isBlank()||label.length()>100)return false;
+        return open(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH,seconds)
+            .putExtra(AlarmClock.EXTRA_MESSAGE,label).putExtra(AlarmClock.EXTRA_SKIP_UI,false));
+    }
+    @Override public boolean showTimers(){return open(new Intent(AlarmClock.ACTION_SHOW_TIMERS));}
     @Override public boolean showAlarms(){return open(new Intent(AlarmClock.ACTION_SHOW_ALARMS));}
     @Override public boolean calendar(String title,Instant start,Instant end){
         return open(new Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)

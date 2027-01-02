@@ -400,6 +400,19 @@ public class SahaSmokeRunner extends Instrumentation {
                 check(hasText(a,"Plugins"),"plugins entry exists");
                 check(hasText(a,"Installed apps"),"general installed apps entry exists");
                 check(hasText(a,"Device actions"),"native action catalog exists");
+                java.util.List<Intent> capturedTimers=new java.util.ArrayList<>();
+                Context timerContext=new android.content.ContextWrapper(target){
+                    @Override public void startActivity(Intent intent){capturedTimers.add(new Intent(intent));}
+                };
+                AndroidActions clockActions=new AndroidActions(timerContext);
+                check(clockActions.timer("Synthetic tea",300),"timer handoff dispatched to captured Android context");
+                Intent timerIntent=capturedTimers.get(0);
+                check(android.provider.AlarmClock.ACTION_SET_TIMER.equals(timerIntent.getAction())&&timerIntent.getIntExtra(android.provider.AlarmClock.EXTRA_LENGTH,-1)==300,"native timer exact seconds");
+                check("Synthetic tea".equals(timerIntent.getStringExtra(android.provider.AlarmClock.EXTRA_MESSAGE))&&!timerIntent.getBooleanExtra(android.provider.AlarmClock.EXTRA_SKIP_UI,true),"native timer label and no skip UI");
+                check((timerIntent.getFlags()&Intent.FLAG_ACTIVITY_NEW_TASK)!=0,"non-activity timer handoff flag");
+                check(!clockActions.timer("Invalid",0)&&capturedTimers.size()==1,"invalid native timer never dispatched");
+                check(clockActions.showTimers()&&android.provider.AlarmClock.ACTION_SHOW_TIMERS.equals(capturedTimers.get(1).getAction()),"show timers native intent");
+                
                 check(hasText(a,"Connections"),"connections entry exists");
                 check(hasText(a,"Ask AI"),"in-app text AI entry exists");
                 check(hasText(a,"Ask local"),"local chat entry exists");

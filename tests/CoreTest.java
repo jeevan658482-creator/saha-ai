@@ -169,6 +169,8 @@ class CoreTest {
             public boolean calendar(String title,Instant s,Instant e){drafts.add("CAL:"+title);return true;}
             public boolean alarm(String label,LocalTime time){drafts.add("ALARM:"+time+":"+label);return true;}
             public boolean showAlarms(){drafts.add("ALARM_LIST");return true;}
+            public boolean timer(String label,int seconds){drafts.add("TIMER:"+seconds+":"+label);return true;}
+            public boolean showTimers(){drafts.add("TIMERS_LIST");return true;}
             public boolean openZoom(){drafts.add("ZOOM_OPEN");return true;}
             public String openApp(String label){return "Opened "+label;}
             public boolean nativeHandoff(org.saha.ai.core.NativeActionRequest r){drafts.add(r.type()+":"+r.primary()+":"+r.secondary());return true;}
@@ -240,6 +242,20 @@ class CoreTest {
         check(drafts.size()==alarmDrafts,"invalid alarm no native intent");
         check(e3.handle("show alarms").equals("Clock alarms opened."),"show alarms");
         check(engine.handle("alarm at 7:30 am").contains("not confirmed"),"no false alarm success");
+        check(e3.handle("Hi Saha, set a timer for 5 minutes for Tea").contains("300 seconds"),"explicit timer requests clock");
+        check(drafts.get(drafts.size()-1).equals("TIMER:300:Tea"),"timer exact duration and label");
+        check(e3.handle("Could you start timer 1 hour and 20 minutes named Study?").contains("4800 seconds"),"compound spoken timer");
+        check(drafts.get(drafts.size()-1).equals("TIMER:4800:Study?"),"compound timer exact seconds");
+        check(e3.handle("timer 30 seconds").contains("30 seconds"),"seconds only");
+        check(e3.handle("timer 1h 5m 2s").contains("3902 seconds"),"compact duration");
+        check(e3.handle("timer 24 hours").contains("86400 seconds"),"bounded timer maximum");
+        check(e3.handle("show timers").equals("Clock timers opened.")&&drafts.get(drafts.size()-1).equals("TIMERS_LIST"),"show timers handoff");
+        int beforeBadTimers=drafts.size();
+        for(String bad:List.of("timer","timer 0 minutes","timer 25 hours","timer 5 minutes and","timer 5.5 minutes","timer 1 hour 2 hours","timer 100000 hours","timer -5 minutes","timer 5 minutes for "+"x".repeat(101)))
+            {String rejectedTimer=e3.handle(bad);check(rejectedTimer.contains("Use a timer duration")||rejectedTimer.contains("Timer label"),"invalid timer request rejected");}
+        check(drafts.size()==beforeBadTimers,"no clock intent for malformed timers");
+        check(engine.handle("timer 5 minutes").contains("not confirmed"),"unavailable Clock not claimed started");
+        check(e3.handle("note timer 5 minutes").contains("timer 5 minutes")&&drafts.size()==beforeBadTimers,"note timer text never executes");
         List<String> savedMessages=new ArrayList<>();
         CommandEngine knMessages=new CommandEngine(store,(m,t)->{savedMessages.add(m);return true;},clock);
         check(knMessages.handle("ರಿಮೈಂಡರ್ ಹಾಕು ನಾಳೆ ೧೬:೨೦ಕ್ಕೆ ಹಾಲು ೨ ಲೀಟರ್").contains("16:20"),"localized date and exact time");

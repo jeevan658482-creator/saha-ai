@@ -31,6 +31,8 @@ public final class CommandEngine {
         boolean calendar(String title, Instant start, Instant end);
         default boolean alarm(String label,LocalTime time){return false;}
         default boolean showAlarms(){return false;}
+        default boolean timer(String label,int seconds){return false;}
+        default boolean showTimers(){return false;}
         default boolean openZoom(){return false;}
         default String openApp(String label){return "App opening is not available.";}
         default boolean nativeHandoff(NativeActionRequest request){return false;}
@@ -76,7 +78,7 @@ public final class CommandEngine {
         }
         String lower = text.toLowerCase(Locale.ROOT);
         if(lower.equals("help")||lower.equals("commands")||lower.equals("ಸಹಾಯ"))
-            return "Try: calculate 17 + 26; calculate 15% off 240; note buy milk; shopping list; read notes; find memory milk; remind me tomorrow at 16:20 to meeting; remind me daily at 07:30 to study; remind me tomorrow at 18:00 to read shopping list; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; search web <query>; search maps <place>; dial <number>; draft email subject | message; draft SMS <message>; ask AI a question (only when connected).";
+            return "Try: calculate 17 + 26; calculate 15% off 240; note buy milk; shopping list; read notes; find memory milk; remind me tomorrow at 16:20 to meeting; remind me daily at 07:30 to study; remind me tomorrow at 18:00 to read shopping list; read reminders; cancel reminder tomorrow at 16:20; alarm at 7:30 am; show alarms; timer 5 minutes for tea; show timers; open Calendar; open app Settings; calendar event tomorrow 09:00 to 09:30 lecture; draft WhatsApp hello; read WhatsApp; open Zoom; draft Zoom link <join URL>; search web <query>; search maps <place>; dial <number>; draft email subject | message; draft SMS <message>; ask AI a question (only when connected).";
         String calculation=OfflineCalculator.command(text);
         if(calculation!=null)return calculation;
         if(lower.equals("find memory")||text.equals("ನೆನಪು ಹುಡುಕು"))return "What saved memory should I find?";
@@ -134,6 +136,12 @@ public final class CommandEngine {
         }
         if(lower.equals("show alarms")||lower.equals("ಅಲಾರಂ ತೋರಿಸು"))
             return drafts!=null&&drafts.showAlarms()?"Clock alarms opened.":"I could not open the Clock app.";
+        if(lower.equals("show timers"))return drafts!=null&&drafts.showTimers()?"Clock timers opened.":"I could not open the Clock timers.";
+        try{
+            TimerInput timer=TimerInput.parse(text);
+            if(timer!=null)return drafts!=null&&drafts.timer(timer.label(),timer.seconds())?
+                "Timer requested in Clock for "+timer.seconds()+" seconds. Check Clock to confirm.":"Timer not confirmed. I could not open a compatible Clock app.";
+        }catch(IllegalArgumentException ex){return ex.getMessage();}
         Matcher alarm=ALARM.matcher(text);
         if(alarm.matches()){
             LocalTime t=parseClockTime(alarm.group(1));
