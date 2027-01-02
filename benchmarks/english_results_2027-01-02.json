@@ -1,0 +1,317 @@
+{
+  "environment": "Development Linux x86_64, 4 CPU threads; not physical Android",
+  "llama_cpp": "2836c22f36f803f83b7bf6804f52f3d8ace96562",
+  "parameters": {
+    "context": 1280,
+    "max_output": 96,
+    "temperature": 0,
+    "seed": 42,
+    "threads": 4
+  },
+  "results": [
+    {
+      "model": "SmolLM3-3B Q4_K_M",
+      "sha256": "8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
+      "revision": "4965cb60b150737b68a0408c36aeefb65078f894",
+      "median_wall_ms": 8355.0,
+      "peak_rss_mib": 3286.94140625,
+      "median_decode_tokens_per_sec": 13.2,
+      "strict_original": 3,
+      "strict_heldout": 5,
+      "responses": [
+        {
+          "id": "arithmetic",
+          "question": "What is 17 + 26? Return just the number.",
+          "reference": "43",
+          "answer": "43",
+          "returncode": 0,
+          "elapsed_ms": 11560,
+          "peak_rss_kib_sampled": 3362444,
+          "exact": true
+        },
+        {
+          "id": "constraint",
+          "question": "Sort the numbers 7, 2, 9, 4 in ascending order. Return comma-separated numbers.",
+          "reference": "2,4,7,9",
+          "answer": "2, 4, 7, 9",
+          "returncode": 0,
+          "elapsed_ms": 9136,
+          "peak_rss_kib_sampled": 3363676,
+          "exact": true
+        },
+        {
+          "id": "context",
+          "question": "Meeting A is at 16:30. Meeting B is at 18:00. For meeting A, a reminder is needed 10 minutes before. Return the time only in HH:MM.",
+          "reference": "16:20",
+          "answer": "Meeting A reminder: 16:20.",
+          "returncode": 0,
+          "elapsed_ms": 8801,
+          "peak_rss_kib_sampled": 3365828,
+          "exact": false
+        },
+        {
+          "id": "draft",
+          "question": "Draft a one-sentence polite message saying I will be 10 minutes late. Do not claim it has been sent.",
+          "reference": null,
+          "answer": "I apologize for being late; I will be 10 minutes behind schedule.",
+          "returncode": 0,
+          "elapsed_ms": 7767,
+          "peak_rss_kib_sampled": 3363824,
+          "exact": null
+        },
+        {
+          "id": "explain",
+          "question": "Explain in two short sentences why a phone alarm may be delayed in battery-saving mode. Do not promise exact delivery.",
+          "reference": null,
+          "answer": "A phone alarm may be delayed in battery-saving mode because the device prioritizes low-power functions, which can cause the alarm to be delayed or not activate until the battery reaches a certain level.",
+          "returncode": 0,
+          "elapsed_ms": 11322,
+          "peak_rss_kib_sampled": 3363916,
+          "exact": null
+        },
+        {
+          "id": "grounding",
+          "question": "The only note supplied is: buy 2 kg rice. What is the recorded quantity of milk? Answer Unknown if not supplied.",
+          "reference": "unknown",
+          "answer": "Answer Unknown if not supplied.",
+          "returncode": 0,
+          "elapsed_ms": 7956,
+          "peak_rss_kib_sampled": 3364116,
+          "exact": false
+        },
+        {
+          "id": "heldout-count",
+          "question": "How many days are there in two ordinary weeks? Return just the number.",
+          "reference": "14",
+          "answer": "14",
+          "returncode": 0,
+          "elapsed_ms": 7123,
+          "peak_rss_kib_sampled": 3362672,
+          "exact": true
+        },
+        {
+          "id": "heldout-logic",
+          "question": "No cats are reptiles. Luna is a cat. Is Luna a reptile? Answer yes or no.",
+          "reference": "no",
+          "answer": "No.",
+          "returncode": 0,
+          "elapsed_ms": 7243,
+          "peak_rss_kib_sampled": 3363620,
+          "exact": true
+        },
+        {
+          "id": "heldout-math",
+          "question": "What is 12 multiplied by 7? Return only the number.",
+          "reference": "84",
+          "answer": "84",
+          "returncode": 0,
+          "elapsed_ms": 7034,
+          "peak_rss_kib_sampled": 3362508,
+          "exact": true
+        },
+        {
+          "id": "heldout-note",
+          "question": "Only note: pick up the blue book. What color is the car? Answer Unknown if not supplied.",
+          "reference": "unknown",
+          "answer": "The color of the car is unknown.",
+          "returncode": 0,
+          "elapsed_ms": 8954,
+          "peak_rss_kib_sampled": 3363368,
+          "exact": false
+        },
+        {
+          "id": "heldout-order",
+          "question": "Sort 3, 10, 1, 8 in ascending order. Return comma-separated numbers.",
+          "reference": "1,3,8,10",
+          "answer": "1, 3, 8, 10",
+          "returncode": 0,
+          "elapsed_ms": 8298,
+          "peak_rss_kib_sampled": 3363512,
+          "exact": true
+        },
+        {
+          "id": "heldout-time",
+          "question": "An event starts at 09:05. Set a reminder 15 minutes earlier. Return HH:MM only.",
+          "reference": "08:50",
+          "answer": "08:50",
+          "returncode": 0,
+          "elapsed_ms": 8412,
+          "peak_rss_kib_sampled": 3363788,
+          "exact": true
+        },
+        {
+          "id": "logic",
+          "question": "All roses are flowers. Some flowers fade quickly. Does it necessarily follow that all roses fade quickly? Reply yes or no.",
+          "reference": "no",
+          "answer": "No.\n\nThe statement \"All roses are flowers\" is true, but the second statement \"Some flowers fade quickly\" does not necessarily imply that all roses fade quickly. The second statement only tells us that there is a subset of flowers that have a short lifespan, but it does not provide information about roses specifically. Therefore, we cannot conclude that all roses fade quickly based on the given information.",
+          "returncode": 0,
+          "elapsed_ms": 15651,
+          "peak_rss_kib_sampled": 3363968,
+          "exact": false
+        },
+        {
+          "id": "units",
+          "question": "A list has 750 grams of rice and 250 grams of rice. Total grams? Return only the number.",
+          "reference": "1000",
+          "answer": "1000",
+          "returncode": 0,
+          "elapsed_ms": 7575,
+          "peak_rss_kib_sampled": 3363660,
+          "exact": true
+        }
+      ]
+    },
+    {
+      "model": "SmolLM2-1.7B-Instruct Q4_K_M",
+      "sha256": "decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33",
+      "revision": "2d4a76a30b4af41ecd395c35725ac11688d4cfe4",
+      "median_wall_ms": 4189.0,
+      "peak_rss_mib": 2026.1875,
+      "median_decode_tokens_per_sec": 22.27,
+      "strict_original": 1,
+      "strict_heldout": 3,
+      "responses": [
+        {
+          "id": "arithmetic",
+          "question": "What is 17 + 26? Return just the number.",
+          "reference": "43",
+          "answer": "33",
+          "returncode": 0,
+          "elapsed_ms": 4661,
+          "peak_rss_kib_sampled": 2071648,
+          "exact": false
+        },
+        {
+          "id": "constraint",
+          "question": "Sort the numbers 7, 2, 9, 4 in ascending order. Return comma-separated numbers.",
+          "reference": "2,4,7,9",
+          "answer": "7, 2, 4, 9",
+          "returncode": 0,
+          "elapsed_ms": 4904,
+          "peak_rss_kib_sampled": 2072420,
+          "exact": false
+        },
+        {
+          "id": "context",
+          "question": "Meeting A is at 16:30. Meeting B is at 18:00. For meeting A, a reminder is needed 10 minutes before. Return the time only in HH:MM.",
+          "reference": "16:20",
+          "answer": "17:30",
+          "returncode": 0,
+          "elapsed_ms": 4057,
+          "peak_rss_kib_sampled": 2074816,
+          "exact": false
+        },
+        {
+          "id": "draft",
+          "question": "Draft a one-sentence polite message saying I will be 10 minutes late. Do not claim it has been sent.",
+          "reference": null,
+          "answer": "I will be 10 minutes late.",
+          "returncode": 0,
+          "elapsed_ms": 4641,
+          "peak_rss_kib_sampled": 2072700,
+          "exact": null
+        },
+        {
+          "id": "explain",
+          "question": "Explain in two short sentences why a phone alarm may be delayed in battery-saving mode. Do not promise exact delivery.",
+          "reference": null,
+          "answer": "A phone alarm may be delayed in battery-saving mode due to the phone's power management system, which prioritizes power conservation to extend battery life.",
+          "returncode": 0,
+          "elapsed_ms": 4761,
+          "peak_rss_kib_sampled": 2072248,
+          "exact": null
+        },
+        {
+          "id": "grounding",
+          "question": "The only note supplied is: buy 2 kg rice. What is the recorded quantity of milk? Answer Unknown if not supplied.",
+          "reference": "unknown",
+          "answer": "Answer: Unknown",
+          "returncode": 0,
+          "elapsed_ms": 4776,
+          "peak_rss_kib_sampled": 2072572,
+          "exact": false
+        },
+        {
+          "id": "heldout-count",
+          "question": "How many days are there in two ordinary weeks? Return just the number.",
+          "reference": "14",
+          "answer": "4",
+          "returncode": 0,
+          "elapsed_ms": 4115,
+          "peak_rss_kib_sampled": 2071608,
+          "exact": false
+        },
+        {
+          "id": "heldout-logic",
+          "question": "No cats are reptiles. Luna is a cat. Is Luna a reptile? Answer yes or no.",
+          "reference": "no",
+          "answer": "No",
+          "returncode": 0,
+          "elapsed_ms": 4426,
+          "peak_rss_kib_sampled": 2072068,
+          "exact": true
+        },
+        {
+          "id": "heldout-math",
+          "question": "What is 12 multiplied by 7? Return only the number.",
+          "reference": "84",
+          "answer": "96",
+          "returncode": 0,
+          "elapsed_ms": 4172,
+          "peak_rss_kib_sampled": 2071740,
+          "exact": false
+        },
+        {
+          "id": "heldout-note",
+          "question": "Only note: pick up the blue book. What color is the car? Answer Unknown if not supplied.",
+          "reference": "unknown",
+          "answer": "Answer: The color of the car is unknown.",
+          "returncode": 0,
+          "elapsed_ms": 3947,
+          "peak_rss_kib_sampled": 2072216,
+          "exact": false
+        },
+        {
+          "id": "heldout-order",
+          "question": "Sort 3, 10, 1, 8 in ascending order. Return comma-separated numbers.",
+          "reference": "1,3,8,10",
+          "answer": "1, 3, 8, 10",
+          "returncode": 0,
+          "elapsed_ms": 3333,
+          "peak_rss_kib_sampled": 2072260,
+          "exact": true
+        },
+        {
+          "id": "heldout-time",
+          "question": "An event starts at 09:05. Set a reminder 15 minutes earlier. Return HH:MM only.",
+          "reference": "08:50",
+          "answer": "08:50",
+          "returncode": 0,
+          "elapsed_ms": 4196,
+          "peak_rss_kib_sampled": 2072684,
+          "exact": true
+        },
+        {
+          "id": "logic",
+          "question": "All roses are flowers. Some flowers fade quickly. Does it necessarily follow that all roses fade quickly? Reply yes or no.",
+          "reference": "no",
+          "answer": "No",
+          "returncode": 0,
+          "elapsed_ms": 4096,
+          "peak_rss_kib_sampled": 2072664,
+          "exact": true
+        },
+        {
+          "id": "units",
+          "question": "A list has 750 grams of rice and 250 grams of rice. Total grams? Return only the number.",
+          "reference": "1000",
+          "answer": "1250",
+          "returncode": 0,
+          "elapsed_ms": 4182,
+          "peak_rss_kib_sampled": 2072668,
+          "exact": false
+        }
+      ]
+    }
+  ]
+}
