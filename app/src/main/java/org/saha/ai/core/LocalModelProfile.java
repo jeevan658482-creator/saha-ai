@@ -7,10 +7,10 @@ package org.saha.ai.core;
  */
 public enum LocalModelProfile {
     LIGHTWEIGHT("Lightweight",1,2,1_060_000_000L,
-        "SmolLM2-1.7B-Instruct Q4_K_M (English-focused; 1.06 GB file; untested)",
+        "SmolLM2-1.7B-Instruct Q4_K_M (1.06 GB file; desktop 2.12 GB peak, low accuracy; no approved lightweight default)",
         "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF"),
     RECOMMENDED("Recommended",3,4,1_920_000_000L,
-        "SmolLM3-3B Q4_K_M (English-first evaluation; 1.92 GB file; untested)",
+        "SmolLM3-3B Q4_K_M (preferred trial; 1.92 GB file; desktop 3.45 GB peak; Android unverified)",
         "https://huggingface.co/ggml-org/SmolLM3-3B-GGUF"),
     ADVANCED("Advanced",5,7,4_000_000_000L,
         "Larger candidate to be evaluated; larger-file runtime support is pending",
