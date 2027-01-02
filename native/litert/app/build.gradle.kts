@@ -8,6 +8,7 @@ android {
         targetSdk = 35
         versionCode = 8
         versionName = "0.7.0-dev-litert-trial"
+        manifestPlaceholders["sahaAppLabel"] = "Saha AI"
         testInstrumentationRunner = "org.saha.ai.SahaSmokeRunner"
     }
     compileOptions {
